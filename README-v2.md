@@ -10,7 +10,7 @@ python3 -m http.server 8080     # 然后打开 http://localhost:8080/index-v2.ht
 # 或直接双击 index-v2.html（Chrome / Edge 下 file:// 也可用；部分浏览器会限制 file:// 的 IndexedDB）
 ```
 
-首次打开 → 左下角设置 → 填 **API Base URL / API Key / 模型名** → 测试连接 → 开始对话。
+首次打开 → 左下角设置 → 填 **API Base URL / API Key / 模型名** → 测试连接 → 开始对话；可另存多组 AI 预设，在对话页下拉切换。
 
 - Base URL 填到 `/v1` 一级，例如 `https://api.deepseek.com`、`https://api.openai.com/v1`、`https://open.bigmodel.cn/api/paas/v4`。
 - Key 只存在本机 `localStorage`，不会上传到任何服务器；但导出备份会包含它，备份文件不要公开。

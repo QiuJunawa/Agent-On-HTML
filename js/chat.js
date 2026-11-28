@@ -421,10 +421,14 @@
   function updateModelChip() {
     if (!els.modelChip) return;
     const m = cfg.get('model') || '未配置';
+    const profiles = Array.isArray(cfg.get('profiles')) ? cfg.get('profiles') : [];
+    const active = Number(cfg.get('activeProfile'));
+    const profile = profiles[active];
+    const label = profile && profile.name ? `${profile.name} · ${m}` : m;
     const bad = !cfg.get('apiKey') || !cfg.get('baseUrl') || !cfg.get('model');
-    els.modelChip.textContent = m;
+    els.modelChip.textContent = label;
     els.modelChip.classList.toggle('unset', bad);
-    els.modelChip.title = bad ? '尚未完整配置模型（设置 → 模型）' : m;
+    els.modelChip.title = bad ? '尚未完整配置模型（设置 → 模型）' : label;
   }
 
   Chat.updateModelChip = updateModelChip;

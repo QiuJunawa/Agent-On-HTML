@@ -20,12 +20,191 @@
 
   const $ = (id) => document.getElementById(id);
 
-  S.init = function () {
+  let profiles = [];
+  let activeProfile = -1;
+  let editingProfileIndex = -1;
+
+  function defaultProfileFromCfg() {
+    return {
+      name: '默认',
+      baseUrl: String(cfg.get('baseUrl') || '').trim(),
+      apiKey: String(cfg.get('apiKey') || '').trim(),
+      model: String(cfg.get('model') || '').trim(),
+      temperature: Number(cfg.get('temperature')) || 0.3,
+      reasoning: String(cfg.get('reasoning') || ''),
+      vision: String(cfg.get('vision') || 'auto'),
+      maxOut: Number(cfg.get('maxOut')) || 0
+    };
+  }
+
+  function normalizeProfile(p, i) {
+    if (!p || typeof p !== 'object') return null;
+    return {
+      name: String(p.name || '').trim() || ('预设 ' + (i + 1)),
+      baseUrl: String(p.baseUrl || '').trim(),
+      apiKey: String(p.apiKey || '').trim(),
+      model: String(p.model || '').trim(),
+      temperature: Number(p.temperature) || 0,
+      reasoning: String(p.reasoning ?? p.reasoningEffort ?? ''),
+      vision: String(p.vision || 'auto'),
+      maxOut: Number(p.maxOut) || 0
+    };
+  }
+
+  async function migrateLegacyProfiles() {
+    const existing = cfg.get('profiles');
+    if (Array.isArray(existing) && existing.length) return;
+    try {
+      if (!AH.vfs || !AH.vfs.exists('/config/ai-profiles.json')) return;
+      const raw = await AH.vfs.read('/config/ai-profiles.json');
+      const j = JSON.parse(raw || '{}');
+      if (Array.isArray(j.profiles) && j.profiles.length) {
+        cfg.patch({ profiles: j.profiles, activeProfile: Number(j.active) || 0 });
+      }
+    } catch (e) { console.warn('[profiles] 迁移旧预设失败', e); }
+  }
+
+  function loadProfiles() {
+    const raw = Array.isArray(cfg.get('profiles')) ? cfg.get('profiles') : [];
+    profiles = raw.map(normalizeProfile).filter(Boolean);
+    if (!profiles.length) profiles = [defaultProfileFromCfg()];
+    let active = Number(cfg.get('activeProfile'));
+    if (!Number.isFinite(active) || active < 0 || active >= profiles.length) active = 0;
+    activeProfile = active;
+    cfg.patch({ profiles, activeProfile });
+  }
+
+  function collectProfileFromForm() {
+    return {
+      name: ($('cfgProfileName').value || '').trim() || ('预设 ' + (profiles.length + 1)),
+      baseUrl: $('cfgBaseUrl').value.trim(),
+      apiKey: $('cfgApiKey').value.trim(),
+      model: $('cfgModel').value.trim(),
+      temperature: Number($('cfgTemp').value) || 0,
+      reasoning: $('cfgReasoning').value || '',
+      vision: $('cfgVision').value || 'auto',
+      maxOut: Number($('cfgMaxOut').value) || 0
+    };
+  }
+
+  function applyProfile(p, notify) {
+    if (!p) return;
+    cfg.patch({
+      baseUrl: p.baseUrl || cfg.get('baseUrl'),
+      apiKey: p.apiKey || '',
+      model: p.model || cfg.get('model'),
+      temperature: Number.isFinite(Number(p.temperature)) ? Number(p.temperature) : 0.3,
+      reasoning: p.reasoning || '',
+      vision: p.vision || 'auto',
+      maxOut: Number(p.maxOut) || 0
+    });
+    fillForm();
+    refreshProfiles();
+    AH.chat.updateModelChip && AH.chat.updateModelChip();
+    if (notify) AH.ui.toast('已切换到预设：' + (p.name || p.model), 'ok', 1800);
+  }
+
+  function renderProfileList() {
+    const el = $('profileList');
+    if (!el) return;
+    el.innerHTML = '';
+    profiles.forEach((p, i) => {
+      const row = document.createElement('div');
+      row.className = 'profile-row' + (i === activeProfile ? ' active' : '');
+      const info = document.createElement('span');
+      info.className = 'profile-info';
+      info.textContent = (p.name || ('预设 ' + (i + 1))) + ' · ' + (p.model || '未命名模型');
+      info.title = '点击载入编辑';
+      info.addEventListener('click', () => loadProfileToForm(i));
+      const editBtn = document.createElement('button');
+      editBtn.className = 'chip-btn';
+      editBtn.type = 'button';
+      editBtn.textContent = '编辑';
+      editBtn.addEventListener('click', () => loadProfileToForm(i));
+      const delBtn = document.createElement('button');
+      delBtn.className = 'chip-btn danger';
+      delBtn.type = 'button';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', () => deleteProfile(i));
+      row.append(info, editBtn, delBtn);
+      el.appendChild(row);
+    });
+  }
+
+  function refreshProfiles() {
+    ['profileSelect', 'chatProfileSelect'].forEach((id) => {
+      const sel = $(id);
+      if (!sel) return;
+      sel.innerHTML = '';
+      profiles.forEach((p, i) => {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = p.name || ('预设 ' + (i + 1));
+        sel.appendChild(opt);
+      });
+      sel.value = String(activeProfile);
+    });
+    renderProfileList();
+  }
+
+  function loadProfileToForm(i) {
+    const p = profiles[i];
+    if (!p) return;
+    activeProfile = i;
+    editingProfileIndex = i;
+    cfg.patch({ profiles, activeProfile });
+    applyProfile(p, false);
+    $('btnSaveProfile').textContent = '更新此预设';
+    AH.ui.toast('已载入「' + (p.name || p.model) + '」到表单，修改后点“更新此预设”', 'ok', 1800);
+  }
+
+  async function deleteProfile(i) {
+    const p = profiles[i];
+    if (!p) return;
+    const ok = await AH.ui.confirm({ title: '删除预设', text: '删除预设「' + (p.name || p.model) + '」？此操作不影响已发出的对话。', danger: true });
+    if (!ok) return;
+    profiles.splice(i, 1);
+    if (activeProfile === i) activeProfile = Math.max(0, profiles.length - 1);
+    else if (activeProfile > i) activeProfile--;
+    if (!profiles.length) {
+      profiles = [defaultProfileFromCfg()];
+      activeProfile = 0;
+    }
+    if (editingProfileIndex === i) editingProfileIndex = -1;
+    $('btnSaveProfile').textContent = '存为预设';
+    cfg.patch({ profiles, activeProfile });
+    refreshProfiles();
+    applyProfile(profiles[activeProfile], false);
+    AH.ui.toast('预设已删除', 'ok');
+  }
+
+  function saveProfile() {
+    const data = collectProfileFromForm();
+    if (editingProfileIndex >= 0 && profiles[editingProfileIndex]) {
+      profiles[editingProfileIndex] = data;
+      activeProfile = editingProfileIndex;
+      AH.ui.toast('已更新预设：' + data.name, 'ok', 1800);
+    } else {
+      profiles.push(data);
+      activeProfile = profiles.length - 1;
+      AH.ui.toast('已保存预设：' + data.name, 'ok', 1800);
+    }
+    editingProfileIndex = -1;
+    $('cfgProfileName').value = '';
+    cfg.patch({ profiles, activeProfile });
+    refreshProfiles();
+    applyProfile(profiles[activeProfile], false);
+  }
+
+  S.init = async function () {
     const modal = $('settingsModal');
     if (!modal) return;
+    await migrateLegacyProfiles();
+    loadProfiles();
     fillProviders();
     fillModelList();
     fillForm();
+    refreshProfiles();
     fillToolSwitches();
     bindTabs();
     bindFields();
@@ -97,6 +276,7 @@
   }
 
   function fillForm() {
+    $('cfgProfileName').value = profiles[activeProfile] ? profiles[activeProfile].name : '';
     $('cfgBaseUrl').value = cfg.get('baseUrl') || '';
     $('cfgApiKey').value = cfg.get('apiKey') || '';
     $('cfgModel').value = cfg.get('model') || '';
@@ -170,6 +350,21 @@
     });
     $('cfgReasoning').addEventListener('change', () => cfg.set('reasoning', $('cfgReasoning').value));
     $('cfgMaxOut').addEventListener('change', () => cfg.set('maxOut', Math.max(0, parseInt($('cfgMaxOut').value, 10) || 0)));
+
+    ['profileSelect', 'chatProfileSelect'].forEach((id) => {
+      const sel = $(id);
+      if (!sel) return;
+      sel.addEventListener('change', () => {
+        const i = Number(sel.value);
+        if (profiles[i]) {
+          activeProfile = i;
+          editingProfileIndex = -1;
+          cfg.patch({ profiles, activeProfile });
+          applyProfile(profiles[i], true);
+        }
+      });
+    });
+    $('btnSaveProfile').addEventListener('click', saveProfile);
     $('cfgMaxLoops').addEventListener('change', () => cfg.set('maxLoops', Math.max(1, Math.min(60, parseInt($('cfgMaxLoops').value, 10) || 16))));
     $('cfgAgentMode').addEventListener('change', () => { cfg.set('agentMode', $('cfgAgentMode').value); });
     $('cfgMaxParallel').addEventListener('change', () => {

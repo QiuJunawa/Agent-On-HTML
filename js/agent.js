@@ -45,6 +45,8 @@
     temperature: 0.3,
     reasoning: '',
     agentMode: 'auto',
+    profiles: [],
+    activeProfile: -1,
     systemPrompt: DEFAULT_SYSTEM,
     lazyTools: true,
     toolTimeoutSec: 120,

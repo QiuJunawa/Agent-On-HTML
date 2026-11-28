@@ -70,6 +70,7 @@
         <input class="chat-title-input" id="chatTitleInput" maxlength="40" placeholder="未命名对话" spellcheck="false" aria-label="对话标题">
       </div>
       <div class="head-actions">
+        <select id="chatProfileSelect" class="profile-select" title="切换 AI 预设" aria-label="切换 AI 预设"></select>
         <span class="model-chip" id="modelChip" title="当前模型">未配置</span>
         <button class="icon-btn" id="btnNewChat" title="新建对话" aria-label="新建对话" data-icon="plus"></button>
         <button class="icon-btn" id="btnClearChat" title="清空当前对话" aria-label="清空当前对话" data-icon="trash"></button>
@@ -250,6 +251,14 @@
             <p class="tip-text">OpenAI 兼容接口。填到 <code>/v1</code> 为止，例如 <code>https://api.openai.com/v1</code>。</p>
           </div>
           <div class="field">
+            <label>AI 预设</label>
+            <div class="row profile-toolbar">
+              <select id="profileSelect" title="切换 AI 预设" aria-label="切换 AI 预设"></select>
+              <input id="cfgProfileName" placeholder="预设名" spellcheck="false" autocomplete="off">
+              <button class="chip-btn" id="btnSaveProfile" type="button">存为预设</button>
+            </div>
+          </div>
+          <div class="field">
             <label>API Key</label>
             <div class="row">
               <input id="cfgApiKey" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false">
@@ -264,6 +273,10 @@
               <datalist id="modelList"></datalist>
               <button class="chip-btn" id="btnTestConn" type="button">测试连接</button>
             </div>
+          </div>
+          <div class="field">
+            <label>预设列表（点击载入，删除需确认）</label>
+            <div id="profileList" class="profile-list"></div>
           </div>
           <div class="field">
             <label>图片输入（视觉）</label>
