@@ -143,6 +143,7 @@
         sel.appendChild(opt);
       });
       sel.value = String(activeProfile);
+      AH.controls.refresh(sel);
     });
     renderProfileList();
   }
@@ -203,6 +204,7 @@
     loadProfiles();
     fillProviders();
     fillModelList();
+    AH.controls.init();
     fillForm();
     refreshProfiles();
     fillToolSwitches();
@@ -262,7 +264,9 @@
       AH.chat.updateModelChip && AH.chat.updateModelChip();
       AH.ui.toast('已填入 ' + sel.value + ' 默认地址与模型', 'ok', 1500);
       sel.value = '';
+      AH.controls.refresh(sel);
     });
+    AH.controls.refresh(sel);
   }
 
   function fillModelList(models) {
@@ -307,6 +311,7 @@
     $('cfgGitBranch').value = cfg.get('gitBranch') || '';
     $('cfgCompact').checked = !!cfg.get('compact');
     $('cfgSendKey').value = cfg.get('sendKey') || 'enter';
+    AH.controls.refreshAll();
     syncThemeSeg();
     const models = (PROVIDERS[Object.keys(PROVIDERS).find((k) => PROVIDERS[k].base === cfg.get('baseUrl'))] || {}).models;
     fillModelList(models || []);

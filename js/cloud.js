@@ -949,6 +949,7 @@
     const pane = document.querySelector('[data-pane="cloud"]');
     if (!pane) return;
     C.fillForm();
+    if (AH.controls) AH.controls.refreshAll(pane);
 
     const bindText = (id, key, trim) => {
       const el = $(id);

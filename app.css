@@ -123,6 +123,7 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--accent-line);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+.cs-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; background: transparent; }
 textarea { resize: vertical; }
 
 .ico { display: inline-flex; width: 1em; height: 1em; align-items: center; justify-content: center; flex: none; }
@@ -294,20 +295,39 @@ textarea { resize: vertical; }
 }
 .model-chip.unset { color: var(--warn); border-color: var(--warn-soft); }
 
-.profile-select {
-  min-width: 112px;
-  max-width: 168px;
-  padding: 3px 8px;
-  border: 1px solid var(--line-soft);
-  border-radius: 99px;
-  background: var(--panel-2);
-  color: var(--text-3);
-  font-size: 11.5px;
-  cursor: pointer;
+.custom-select { display: flex; flex: 1; min-width: 0; position: relative; }
+.cs-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--input); color: var(--text); font: inherit; cursor: pointer; text-align: left;
 }
-.profile-select:hover { border-color: var(--line); color: var(--text); }
+.cs-trigger:hover { border-color: var(--line); }
+.cs-trigger:focus-visible, .cs-trigger.cs-open { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cs-trigger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-trigger::after {
+  content: ""; flex: none; width: 8px; height: 8px; opacity: .65;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+.cs-menu {
+  position: fixed; z-index: 100; max-width: min(320px, calc(100vw - 16px)); max-height: 260px; overflow: auto;
+  padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow);
+}
+.cs-menu[hidden] { display: none; }
+.cs-option {
+  display: flex; width: 100%; align-items: center; gap: 8px; padding: 7px 9px; border: 0; background: none;
+  color: var(--text-2); font: inherit; text-align: left; border-radius: 6px; cursor: pointer; white-space: normal;
+}
+.cs-option:hover, .cs-option:focus-visible { background: var(--panel-3); color: var(--text); }
+.cs-option.selected { color: var(--accent); }
+.custom-select.profile-select { flex: 0 1 140px; min-width: 112px; max-width: 168px; }
+.custom-select.profile-select .cs-trigger {
+  padding: 3px 8px; border-color: var(--line-soft); border-radius: 99px;
+  background: var(--panel-2); color: var(--text-3); font-size: 11.5px;
+}
+.custom-select.profile-select .cs-trigger:hover { border-color: var(--line); color: var(--text); }
 .profile-toolbar { gap: 8px; }
-.profile-toolbar select { flex: 0 1 140px; }
+.profile-toolbar .custom-select { flex: 0 1 140px; }
 .profile-toolbar input { flex: 1 1 auto; }
 .profile-list { display: flex; flex-direction: column; gap: 6px; }
 .profile-row {
@@ -740,7 +760,18 @@ body.compact .msg { margin-bottom: 12px; }
 .switch-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
 .field label.switch-row { display: flex; align-items: flex-start; margin-bottom: 8px; }
 .field label.switch-row > span { flex: 1; min-width: 0; line-height: 1.55; }
-.switch-row input { margin: 3px 0 0; width: 14px; height: 14px; accent-color: var(--accent); flex: none; }
+.switch-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; position: relative; margin: 2px 0 0;
+  width: 36px; height: 20px; flex: none; border: 1px solid var(--line); border-radius: 99px;
+  background: var(--panel-3); cursor: pointer; transition: background .16s, border-color .16s;
+}
+.switch-row input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--text-3); transition: left .16s, background .16s;
+}
+.switch-row input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.switch-row input[type="checkbox"]:checked::after { left: 18px; background: #fff; }
+.switch-row input[type="checkbox"]:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .row-end { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .cloud-only[hidden] { display: none !important; }
 .cloud-actions { flex-wrap: wrap; justify-content: flex-start; }
@@ -748,7 +779,16 @@ body.compact .msg { margin-bottom: 12px; }
 .tool-switches { display: flex; flex-direction: column; gap: 2px; }
 .tool-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; font-size: 12.5px; }
 .tool-row:hover { background: var(--panel-2); }
-.tool-row input { width: 14px; height: 14px; accent-color: var(--accent); }
+.tool-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; position: relative; width: 16px; height: 16px; margin: 0;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--input); cursor: pointer;
+}
+.tool-row input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.tool-row input[type="checkbox"]:checked::after {
+  content: ""; position: absolute; left: 4.5px; top: 2px; width: 5px; height: 9px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.tool-row input[type="checkbox"]:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .tool-row .tn { font-family: var(--mono); font-size: 12px; width: 150px; flex: none; }
 .tool-row .td { color: var(--text-3); font-size: 11.5px; flex: 1; }
 .data-card {
