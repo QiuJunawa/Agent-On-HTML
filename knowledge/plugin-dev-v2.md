@@ -156,7 +156,7 @@ onUnload(() => off());
 
 | 事件 | 触发时机 | 返回值 |
 | --- | --- | --- |
-| `beforeRequest` | 每次模型请求前 | `{ before, after }`，沿用旧注入语义；`before` 拼在最后一条 user 正文前，`after` 拼在 runtime_context 后 |
+| `beforeRequest` | 每次模型请求前 | `{ before, after }`，沿用旧注入语义；`before` 拼在最后一条 user 正文前，`after` 拼在运行时上下文后 |
 | `afterUserMessage` | 最后一条消息是 user，且请求即将发出 | `{ system }` / `{ messages }` / 字符串 / 数组；作为独立 `role:"system"` 消息插在该条 user 之后 |
 | `afterToolResult` | 最后一条消息是 tool，且请求即将发出 | 同上；插在工具结果之后（实际位于本次请求末尾的 synthetic user 之后） |
 | `afterAssistantMessage` | 助手完成一轮回复（含带 tool_calls 的中间轮） | 返回值忽略；用于记录、统计、准备下一轮注入 |

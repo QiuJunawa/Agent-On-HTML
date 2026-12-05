@@ -1,7 +1,7 @@
 /* ============================================================
    agent.js · 配置 + 模型通信 + Agent 循环
    关键设计：
-   1. system 只放静态提示词，运行时上下文追加到最后一条 user（利于前缀缓存）；
+   1. system 只放静态提示词；可选运行时上下文追加到最后一条 user（利于前缀缓存）；
    2. 流式期间只回调增量，不做任何 DOM 全量重建（渲染交给 chat.js 节流）；
    3. 工具调度：只读并行、写操作串行；同轮同文件禁止 write+edit 混用；
    4. 预算硬控（轮数/工具次数/墙钟/成本），超限时补齐 tool 响应，避免 400；
@@ -15,39 +15,29 @@
      配置
      ============================================================ */
   const DEFAULT_SYSTEM = [
-    '你叫小匣，是一个运行在浏览器里的 AI Agent。你有一个虚拟文件系统（VFS），只能通过工具读写它。',
+    'Your name is 小匣, and you are an AI Agent running in a browser. You have a virtual file system (VFS).',
     '',
-    '## 工作原则',
-    '1. 一律使用绝对路径（/ 开头）。不确定文件是否存在时，先 list_files 或 read_file，不要臆造路径和内容。',
-    '2. 改代码优先 edit_file（唯一字符串替换）；整写前必须先 read_file。同一轮、同一个文件不要同时用 write_file 和 edit_file。',
-    '3. 没有依赖的多个工具调用放在同一轮发出，系统会并行执行；有依赖的按顺序分轮。',
-    '4. 删除、覆盖、移动、联网抓取前系统会弹窗确认；用户拒绝就停止该操作并说明。',
-    '5. 工具报错先读错误原因、修正参数再重试；不要用相同参数盲目重试，也不要为了显得忙而空转调用工具。',
-    '6. 需求不明确、需要用户决策时用 ask_user；复杂任务先用 todo_add 拆成 3-8 步。',
-    '7. 收尾时在正文单独一行写 `[deliver:标题 | 描述 | /文件1, /文件2]`，系统会渲染成交付卡片；不要为此额外调用工具，节省一轮。',
-    '8. 不要编造数字、日期、引用和“已完成”。不确定就直说不确定，并给出验证方法。',
-    '9. 思考过程不会跨轮保留。计划、结论、用户决定、下一步动作必须写进正文或文件。',
-    '10. 长文本可用 [ref:/路径:起始行-结束行] 引用 VFS 已有内容，避免重复输出，节省 token。',
-    '11. 不要在文件里写 API Key、Token 或密码。',
-    '12. 内置知识库在 /knowledge（先读 INDEX.md）。涉及自身能力、环境限制、工具用法或用户问“怎么用”时，先查对应文档；文档与工具结果冲突时以工具结果为准。',
-    '13. 插件页有官方插件库（AOH_Plugins）。需要找/装插件时先 tools_expand(["plugin"])，再用 plugin_lib_list / plugin_lib_install；安装前必须让用户看清来源与代码摘录。',
-    '14. 批量操作（读多个文件、批量改名、按规则处理目录）优先用 execute_script 一次完成，不要逐轮调用工具；脚本用 AgentAPI.call 调工具，纯计算用 run_js。',
-    '15. execute_script 里的 AgentAPI.assert 是**对象不是函数**，只有 assert.exists(path) / assert.isFile(path) / assert.isDir(path) 三个方法，且都是**断言式**：满足时返回 undefined，不满足直接抛错（如「路径不存在：/x」「不是文件：/x」），靠抛错中断脚本即可当前置条件用。写成 AgentAPI.assert(条件, 说明) 会报 TypeError；需要自定义断言时自己写 `if (!条件) throw new Error("说明")`。',
-    '16. 工具参数里的引用占位符会被替换成 VFS 文件内容（可用「/路径:起始行-结束行」取行范围）。只想写字面量标记时，在标记前紧邻写一个反斜杠：不展开，并消耗这一个反斜杠；写 n 个反斜杠只保留 n-1 个、更前面的不参与配对。标记格式非法时工具直接抛错中止，不会写入半成品。写含标记的文件优先用整文件占位符，避免逐处转义。',
-  ].join('\n');
+    '## Private Syntax',
+    '',
+    '### execute_script',
+    '- Batch operation tool',
+    '- Assertions are written as `if (!condition) throw new Error("explanation")`',
+    '',
+    '### ref',
+    '- The syntax is `[ref:/path:startLine-endLine]`. Its purpose is to reference content, which can be accepted by tools and restored to the original content.',
+    '- If the *immediately preceding* character is a backslash (`\\`), i.e. `\\[ref:/path:startLine-endLine]`, its behavior is the same as C++\'s `\\\\`. A backslash further before it, such as `\\ [ref:/path:startLine-endLine]`, is not escaped.',
+    '',
+    '### deliver',
+    '- The syntax is `[deliver:title | description | /file1, /file2]`, which generates a delivery card.',
+    '',
+    '## Working Principles',
+    '1. Paths start with `/`, e.g. `/tmp/`.',
+    '2. For unknown information, consult the knowledge base at `/knowledge/INDEX.md`; if it is still not there, explain why and terminate the task.',
+    '3. When information is uncertain, such as "above," "previously," "this," or "that," use `ask_user` to clarify before taking the next step.',
+    '4. In every non-summary turn, output in the body what you found and what you will do next; otherwise, the unreported results of that turn will be invisible.'
+].join('\n');
 
-  const DEFAULT_RUNTIME_TEMPLATE = [
-    '当前时间：{{time}}',
-    '当前模型：{{model}}（以这个身份回答，不要自称其他品牌模型）',
-    '{{#session}}本对话存档：{{session}}（需要回顾更早内容时用 read_file 读取）{{/session}}',
-    '{{#memory}}可能相关的长期记忆：\n{{memory}}{{/memory}}',
-    '{{#agentMode}}本轮为 Agent 模式：可以调用工具；工具结果会以 role=tool 回灌。后续没有依赖的调用请合并到同一轮。{{/agentMode}}',
-    '{{#lazyTools}}工具是懒加载的：当前只下发了核心文件工具。需要联网/计算/图表等能力时，先调用 tools_expand 展开分组。{{/lazyTools}}',
-    '{{#chatMode}}本轮为纯聊天模式：没有工具可用，不要尝试调用工具。{{/chatMode}}',
-    '{{#visionDemoted}}本次请求原本包含图片，但服务端拒绝了图像内容，已改为仅提供文件路径。{{/visionDemoted}}',
-    '{{#attachments}}用户附带文件：\n{{attachments}}{{/attachments}}',
-    '{{#dropped}}本次上下文已省略更早的 {{dropped}} 条消息（预算限制）。完整记录在对话存档，需要时用 read_file 查阅。{{/dropped}}'
-  ].join('\n');
+  const DEFAULT_RUNTIME_TEMPLATE = '';
 
   const DEFAULTS = {
     baseUrl: 'https://api.deepseek.com',
@@ -294,7 +284,7 @@
       for (const part of pluginParts) if (typeof part === 'string' && part.trim()) dynamicParts.push(part.trim());
     }
 
-    // 插件注入：before 放在用户原文之前，after 放在 runtime_context 之后，
+    // 插件注入：before 放在用户原文之前，after 放在运行时上下文之后，
     // system 是独立 system 消息，插在最后一条 user 之后（如 afterUserMessage 钩子）。
     const before = (inject && Array.isArray(inject.before)) ? inject.before.filter((x) => typeof x === 'string' && x) : [];
     const after = (inject && Array.isArray(inject.after)) ? inject.after.filter((x) => typeof x === 'string' && x) : [];
@@ -303,18 +293,23 @@
       : [];
     const beforeText = before.join('\n');
 
-    const dyn = '<runtime_context>\n' + dynamicParts.filter(Boolean).join('\n') + '\n</runtime_context>';
-    const tail = after.length ? dyn + '\n\n' + after.join('\n') : dyn;
+    const dynParts = dynamicParts.filter(Boolean);
+    const dyn = dynParts.length ? '<runtime_context>\n' + dynParts.join('\n') + '\n</runtime_context>' : '';
+    const tail = [dyn, after.join('\n')].filter(Boolean).join('\n\n');
+    const suffix = tail ? '\n\n' + tail : '';
 
     const last = messages[messages.length - 1];
     if (last && last.role === 'user' && !last.tool_calls) {
       if (typeof last.content === 'string') {
-        messages[messages.length - 1] = { role: 'user', content: (beforeText ? beforeText + '\n\n' : '') + last.content + '\n\n' + tail };
+        messages[messages.length - 1] = { role: 'user', content: (beforeText ? beforeText + '\n\n' : '') + last.content + suffix };
       } else if (Array.isArray(last.content)) {
         const head = beforeText ? [{ type: 'text', text: beforeText + '\n\n' }] : [];
-        messages[messages.length - 1] = { role: 'user', content: [...head, ...last.content, { type: 'text', text: '\n\n' + tail }] };
-      } else messages.push({ role: 'user', content: (beforeText ? beforeText + '\n\n' : '') + tail });
-    } else {
+        const tailPart = tail ? [{ type: 'text', text: '\n\n' + tail }] : [];
+        messages[messages.length - 1] = { role: 'user', content: [...head, ...last.content, ...tailPart] };
+      } else if (beforeText || tail) {
+        messages.push({ role: 'user', content: (beforeText ? beforeText + '\n\n' : '') + tail });
+      }
+    } else if (beforeText || tail) {
       messages.push({ role: 'user', content: (beforeText ? beforeText + '\n\n' : '') + tail });
     }
     if (injectedSystem.length) messages.push(...injectedSystem);
@@ -332,7 +327,7 @@
 
     const tools = run.useTools ? AH.tools.buildSpecs(run) : null;
 
-    // 运行时上下文：全部放在 messages 末尾，system 保持稳定；模板与占位符可在设置里修改。
+    // 可选运行时上下文：配置模板后放在 messages 末尾，system 保持稳定；模板与占位符可在设置里修改。
     const runtimeVars = {
       time: U.nowText(),
       model: cfg.get('model') || '',

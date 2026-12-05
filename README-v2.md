@@ -68,7 +68,7 @@ vendor/katex/     自托管 KaTeX（js + css + 20 个 woff2 字体）
 
 ### 成本（token）
 
-- **静态 system + 运行时上下文追加到最后一条 user**：system 永不变，前缀缓存命中率更高。
+- **静态 system + 可选运行时上下文追加到最后一条 user**：system 永不变，前缀缓存命中率更高；运行时上下文默认留空。
 - **自动模式**：短问候、纯问答不带工具定义；命中文件/代码/任务等意图才进 Agent。
 - **懒加载工具**：首轮工具定义从约 57 个降到 6 个。
 - **工具结果 30k 字符裁剪 + 大结果去重**：相同大结果第二次只回占位符。
@@ -139,7 +139,7 @@ vendor/katex/     自托管 KaTeX（js + css + 20 个 woff2 字体）
 ## Agent 链路
 
 1. 用户消息 + 附件 → 写入会话（图片存 VFS，按模型能力决定是否走 `image_url`）。
-2. `system` 固定；运行时上下文（时间、模型、存档路径、记忆命中、懒加载提示、附件列表）拼到最后一条 user；模板与占位符可在设置里修改，设置页内附模板教程。
+2. `system` 固定；运行时上下文默认留空，不向最后一条 user 追加内容。需要时可在设置里配置模板与占位符；模板为空时外层 `<runtime_context>` 标签也省略，设置页内附模板教程。
 3. `POST {baseUrl}/chat/completions`，SSE 解析 `delta.content` / `reasoning_content` / `tool_calls[index]` / `usage`。
 4. 有工具调用 → 入栈 assistant(tool_calls) → 调度执行 → 每个结果以 `role:tool` 回灌 → 下一轮。
 5. 无工具调用 → 结束；写入存档、更新 token/成本条、可选生成标题。
