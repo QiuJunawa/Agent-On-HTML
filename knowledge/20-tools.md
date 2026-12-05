@@ -1,6 +1,6 @@
 # 20 · 工具速查
 
-默认只下发 5 个核心工具（4 个文件工具 + `execute_script`）与 `tools_expand`；需要其他分组时先展开，省 token。
+懒加载开启（默认）：常驻 `tools_expand` + 5 个核心工具（`list_files` / `read_file` / `write_file` / `edit_file` / `execute_script`）；其余分组先调用 `tools_expand` 展开。懒加载关闭时，全量工具都会下发。
 
 ## 文件系统 fs
 `list_files` / `read_file` / `write_file` / `append_file` / `edit_file` / `delete_path` / `move_path` / `create_dir` / `search_files`
@@ -8,7 +8,7 @@
 - 改局部优先 `edit_file`；整写前先 `read_file`。
 - `write_file` 支持 `start_line/end_line` 行替换；`read_file` 支持行/列窗口与 `query`。
 - 同一轮同一文件不要同时 `write_file` 和 `edit_file`，会被调度层拦截。
-- 写/删/移动/覆盖会记入本轮撤销栈；删除/覆盖/移动前弹确认。
+- 写/删/移动/覆盖先记入当前 run 的撤销草稿；整个 run 结束后才提交为可撤销轮次，当前进行中的 run 不会出现在 `undo_list`；最多保留最近 3 个已结束轮次。删除/覆盖/移动前弹确认。
 
 ## 网络 net
 `fetch_url`：抓 http/https 文本，HTML 提取正文；需确认；超长自动存 `/tmp`。
@@ -23,6 +23,7 @@
 - `run_js` 只做纯计算，不能调工具；批量读文件、改名、按目录处理用 `execute_script`。
 - `execute_script` 的 `onError`：`abort` 默认终止、`continue` 返回 null 并记录、`retry` 重试 2 次；`maxSteps` 默认 100；危险操作仍逐个确认。
 - 脚本 Worker 内没有网络、浏览器存储和嵌套 Worker；文件读写与工具调用都经 `AgentAPI` 回主线程，受白名单、步数和确认框约束。
+- `execute_script` 内的 `AgentAPI.VFS` 是异步代理，所有方法都必须 `await`：`meta()` 返回存储统计对象；`readFile(path)` 返回字符串；`exists(path)` 返回布尔；`stat(path)` 返回 `{path,type,size}` 节点对象或 `null`；`listDir(path)` 返回节点对象数组。方法名以这里为准，不存在 `VFS.read`；直接取不 `await` 会拿到 Promise。该代理只做只读/元数据查询；写入、删除、移动等变更要通过 `await AgentAPI.call('write_file', ...)` 等主线程工具完成。
 
 ## 可视化 media
 `render_chart`：bar / line / pie / doughnut。

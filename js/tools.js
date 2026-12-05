@@ -1,7 +1,7 @@
 /* ============================================================
    tools.js · 工具定义、分组、执行器
    设计要点：
-   - 工具定义只写一份，按分组懒加载（默认只下发 5 个核心工具）
+   - 工具定义只写一份，按分组懒加载（默认常驻 tools_expand + 5 个核心工具）
    - 所有写操作先记快照，支持一轮撤销
    - 危险操作走统一确认框，可按会话记住
    - 只读工具的结果在本轮内可复用，避免重复读同一文件
@@ -107,8 +107,8 @@
     run_js: S('run_js', '在 Web Worker 沙箱执行 JavaScript（无 DOM/网络/存储，超时 8 秒）。console.log 与最后结果会被返回。', {
       code: { type: 'string', description: '代码' }
     }, ['code']),
-    execute_script: S('execute_script', 'CodeAct 批量执行：在隔离 Worker 里写一段脚本，用 AgentAPI.VFS 只读文件、AgentAPI.call 调工具、AgentAPI.log / AgentAPI.assert / AgentAPI.sleep 控制流程。危险操作仍会逐个弹确认。与 run_js 的分工：run_js 只做纯计算，不能调工具；批量读文件、改名、按目录处理用本工具。', {
-      code: { type: 'string', description: 'JS 代码；可用 AgentAPI.VFS / AgentAPI.call / AgentAPI.log / AgentAPI.assert / AgentAPI.sleep' },
+    execute_script: S('execute_script', 'CodeAct 批量执行：在隔离 Worker 里写一段脚本。AgentAPI.VFS 只提供异步只读/元数据方法；写入、删除、移动等变更必须通过 AgentAPI.call 调主线程工具。可用 AgentAPI.log / AgentAPI.assert / AgentAPI.sleep 控制流程。危险操作仍会逐个弹确认。与 run_js 的分工：run_js 只做纯计算，不能调工具；批量读文件、改名、按目录处理用本工具。', {
+      code: { type: 'string', description: 'JS 代码；可用 await AgentAPI.VFS.meta/readFile/exists/stat/listDir、AgentAPI.call、AgentAPI.log、AgentAPI.assert、AgentAPI.sleep' },
       onError: { type: 'string', enum: ['abort', 'continue', 'retry'], description: '工具调用失败策略，默认 abort；continue 返回 null 并记录错误，retry 重试 2 次' },
       maxSteps: { type: 'integer', description: '最多工具调用步数，默认 100，上限 500' },
       allowedTools: { type: 'array', items: { type: 'string' }, description: '可选：允许调用的工具白名单；默认=所有未禁用工具' },
@@ -130,8 +130,8 @@
       datasets: { type: 'array', description: '数据系列 [{label,data}]', items: { type: 'object', properties: { label: { type: 'string' }, data: { type: 'array', items: { type: 'number' } } } } }
     }, ['type', 'labels', 'datasets']),
 
-    undo_last: S('undo_last', '撤销最近一轮的全部写操作（最多保留 3 轮）。', {}),
-    undo_list: S('undo_list', '列出可撤销的轮次。', {}),
+    undo_last: S('undo_last', '撤销最近一个已结束轮次的全部写操作（最多保留 3 轮；当前进行中的 run 尚未提交）。', {}),
+    undo_list: S('undo_list', '列出已结束、可撤销的轮次；当前进行中的 run 草稿不会出现。', {}),
     task_status: S('task_status', '查询后台任务；不传 task_id 则列出当前会话全部任务。若目标任务（或任意一个运行中任务）尚未结束，会持续监测最多 20 秒直到完成。', {
       task_id: { type: 'string', description: '可选：任务 ID；不传则监测当前会话任意一个运行中的任务' }
     }),
@@ -210,7 +210,7 @@
     }, ['content'])
   };
 
-  const TOOL_EXPAND = S('tools_expand', '展开工具分组。默认只下发文件核心工具；需要联网、计算、图表等能力时先调用本工具展开对应分组。不传参数则列出所有分组。', {
+  const TOOL_EXPAND = S('tools_expand', '展开工具分组。懒加载开启时，常驻本工具与 5 个核心工具；需要联网、计算、图表等能力时先调用本工具展开对应分组。不传参数则列出所有分组。', {
     groups: { type: 'array', items: { type: 'string' }, description: '分组名，可多个；["all"] 展开全部' }
   });
 
