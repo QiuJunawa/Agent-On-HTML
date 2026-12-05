@@ -289,6 +289,7 @@
     $('cfgAgentMode').value = cfg.get('agentMode') || 'auto';
     $('cfgMaxParallel').value = String(cfg.get('maxParallel') || 3);
     $('cfgSystem').value = cfg.get('systemPrompt') || AH.agent.DEFAULT_SYSTEM;
+    $('cfgRuntimeTemplate').value = cfg.get('runtimeTemplate') || AH.agent.DEFAULT_RUNTIME_TEMPLATE;
     $('cfgLazy').checked = cfg.get('lazyTools') !== false;
     $('cfgToolTimeout').value = cfg.get('toolTimeoutSec') || 120;
     $('cfgMaxCalls').value = cfg.get('maxCalls') || 0;
@@ -343,6 +344,12 @@
       if (sysTimer) clearTimeout(sysTimer);
       sysTimer = setTimeout(() => { cfg.set('systemPrompt', $('cfgSystem').value); }, 600);
     });
+    setStr('cfgRuntimeTemplate', 'runtimeTemplate', false);
+    let runtimeTimer = null;
+    $('cfgRuntimeTemplate').addEventListener('input', () => {
+      if (runtimeTimer) clearTimeout(runtimeTimer);
+      runtimeTimer = setTimeout(() => { cfg.set('runtimeTemplate', $('cfgRuntimeTemplate').value); }, 600);
+    });
 
     $('cfgTemp').addEventListener('input', () => {
       $('tempVal').textContent = $('cfgTemp').value;
@@ -384,6 +391,13 @@
       $('cfgSystem').value = AH.agent.DEFAULT_SYSTEM;
       cfg.set('systemPrompt', AH.agent.DEFAULT_SYSTEM);
       AH.ui.toast('已恢复默认提示词', 'ok');
+    });
+    $('btnResetRuntime').addEventListener('click', async () => {
+      const ok = await AH.ui.confirm({ title: '恢复默认模板', text: '当前自定义的运行时上下文模板会被覆盖。', danger: true });
+      if (!ok) return;
+      $('cfgRuntimeTemplate').value = AH.agent.DEFAULT_RUNTIME_TEMPLATE;
+      cfg.set('runtimeTemplate', AH.agent.DEFAULT_RUNTIME_TEMPLATE);
+      AH.ui.toast('已恢复默认模板', 'ok');
     });
 
     $('btnToggleKey').addEventListener('click', () => {

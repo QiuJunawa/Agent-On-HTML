@@ -342,6 +342,16 @@
             <div class="hint" style="margin-top:6px">修改后自动保存；自定义内容会整段覆盖默认提示词，需要交付卡时请保留 <code>[deliver:...]</code> 规则。</div>
           </div>
           <div class="field">
+            <label>运行时上下文模板</label>
+            <textarea id="cfgRuntimeTemplate" rows="9" spellcheck="false"></textarea>
+            <div class="row-end">
+              <button class="chip-btn" id="btnResetRuntime" type="button">恢复默认模板</button>
+            </div>
+            <div class="hint" style="margin-top:6px">
+              注入到本轮消息末尾，支持 <code>{{time}}</code> <code>{{model}}</code> <code>{{session}}</code> <code>{{memory}}</code> <code>{{agentMode}}</code> <code>{{chatMode}}</code> <code>{{lazyTools}}</code> <code>{{visionDemoted}}</code> <code>{{attachments}}</code> <code>{{dropped}}</code>；<code>{{#var}}…{{/var}}</code> 为条件块，变量为空时整段隐藏。
+            </div>
+          </div>
+          <div class="field">
             <label>工具懒加载</label>
             <label class="switch-row"><input type="checkbox" id="cfgLazy"><span>只下发 5 个核心工具，其余按分组展开（显著省 token）</span></label>
           </div>

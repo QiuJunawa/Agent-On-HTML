@@ -36,6 +36,19 @@
     '16. 工具参数里的引用占位符会被替换成 VFS 文件内容（可用「/路径:起始行-结束行」取行范围）。只想写字面量标记时，在标记前紧邻写一个反斜杠：不展开，并消耗这一个反斜杠；写 n 个反斜杠只保留 n-1 个、更前面的不参与配对。标记格式非法时工具直接抛错中止，不会写入半成品。写含标记的文件优先用整文件占位符，避免逐处转义。',
   ].join('\n');
 
+  const DEFAULT_RUNTIME_TEMPLATE = [
+    '当前时间：{{time}}',
+    '当前模型：{{model}}（以这个身份回答，不要自称其他品牌模型）',
+    '{{#session}}本对话存档：{{session}}（需要回顾更早内容时用 read_file 读取）{{/session}}',
+    '{{#memory}}可能相关的长期记忆：\n{{memory}}{{/memory}}',
+    '{{#agentMode}}本轮为 Agent 模式：可以调用工具；工具结果会以 role=tool 回灌。后续没有依赖的调用请合并到同一轮。{{/agentMode}}',
+    '{{#lazyTools}}工具是懒加载的：当前只下发了核心文件工具。需要联网/计算/图表等能力时，先调用 tools_expand 展开分组。{{/lazyTools}}',
+    '{{#chatMode}}本轮为纯聊天模式：没有工具可用，不要尝试调用工具。{{/chatMode}}',
+    '{{#visionDemoted}}本次请求原本包含图片，但服务端拒绝了图像内容，已改为仅提供文件路径。{{/visionDemoted}}',
+    '{{#attachments}}用户附带文件：\n{{attachments}}{{/attachments}}',
+    '{{#dropped}}本次上下文已省略更早的 {{dropped}} 条消息（预算限制）。完整记录在对话存档，需要时用 read_file 查阅。{{/dropped}}'
+  ].join('\n');
+
   const DEFAULTS = {
     baseUrl: 'https://api.deepseek.com',
     apiKey: '',
@@ -48,6 +61,7 @@
     profiles: [],
     activeProfile: -1,
     systemPrompt: DEFAULT_SYSTEM,
+    runtimeTemplate: DEFAULT_RUNTIME_TEMPLATE,
     lazyTools: true,
     toolTimeoutSec: 120,
     maxCalls: 60,
@@ -114,6 +128,7 @@
   cfg.on = (fn) => { cfg._listeners.add(fn); return () => cfg._listeners.delete(fn); };
   cfg.defaults = DEFAULTS;
   cfg.defaultSystem = DEFAULT_SYSTEM;
+  cfg.defaultRuntimeTemplate = DEFAULT_RUNTIME_TEMPLATE;
 
   /* ============================================================
      计费（粗略估算，仅用于预算提示）
@@ -243,7 +258,25 @@
     return out;
   }
 
-  function buildMessages(conv, dynamicParts, tighten, inject) {
+  function truthyTemplateValue(v) {
+    return Boolean(v);
+  }
+
+  function renderRuntimeTemplate(tpl, vars) {
+    let text = String(tpl || '');
+    let changed = true;
+    while (changed) {
+      changed = false;
+      text = text.replace(/\{\{#([\w.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (m, key, inner) => {
+        changed = true;
+        return truthyTemplateValue(vars[key]) ? inner : '';
+      });
+    }
+    text = text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, key) => (vars[key] == null ? '' : String(vars[key])));
+    return text.split('\n').map((x) => x.trimEnd()).filter((x) => x.trim());
+  }
+
+  function buildMessages(conv, vars, tighten, inject, pluginParts) {
     const budget = (Number(cfg.get('contextTokens')) || 90000) * (tighten || 1);
     let total = 0;
     let cut = 0;
@@ -254,9 +287,11 @@
     while (cut < conv.length && conv[cut] && (conv[cut].role === 'tool' || (conv[cut].role === 'assistant' && conv[cut].tool_calls))) cut++;
     const kept = conv.slice(cut);
     const dropped = cut;
+    vars.dropped = dropped;
     const messages = [{ role: 'system', content: cleanText(cfg.get('systemPrompt') || DEFAULT_SYSTEM) }, ...kept];
-    if (dropped > 0) {
-      dynamicParts.push('本次上下文已省略更早的 ' + dropped + ' 条消息（预算限制）。完整记录在对话存档，需要时用 read_file 查阅。');
+    const dynamicParts = renderRuntimeTemplate(cfg.get('runtimeTemplate') || DEFAULT_RUNTIME_TEMPLATE, vars);
+    if (Array.isArray(pluginParts)) {
+      for (const part of pluginParts) if (typeof part === 'string' && part.trim()) dynamicParts.push(part.trim());
     }
 
     // 插件注入：before 放在用户原文之前，after 放在 runtime_context 之后，
@@ -297,29 +332,29 @@
 
     const tools = run.useTools ? AH.tools.buildSpecs(run) : null;
 
-    // 运行时上下文：全部放在 messages 末尾，system 保持稳定
-    const dynamicParts = [];
-    dynamicParts.push('当前时间：' + U.nowText());
-    dynamicParts.push('当前模型：' + cfg.get('model') + '（以这个身份回答，不要自称其他品牌模型）');
-    if (run.session && run.session.filePath) dynamicParts.push('本对话存档：' + run.session.filePath + '（需要回顾更早内容时用 read_file 读取）');
-    if (run.memHits && run.memHits.length) {
-      dynamicParts.push('可能相关的长期记忆：\n' + run.memHits.map((x, i) => (i + 1) + '. ' + x.m.text).join('\n'));
-    }
-    if (run.useTools) {
-      dynamicParts.push('本轮为 Agent 模式：可以调用工具；工具结果会以 role=tool 回灌。后续没有依赖的调用请合并到同一轮。');
-      if (cfg.get('lazyTools')) dynamicParts.push('工具是懒加载的：当前只下发了核心文件工具。需要联网/计算/图表等能力时，先调用 tools_expand 展开分组。');
-    } else {
-      dynamicParts.push('本轮为纯聊天模式：没有工具可用，不要尝试调用工具。');
-    }
-    if (run.vision === false && run.visionDemoted) dynamicParts.push('本次请求原本包含图片，但服务端拒绝了图像内容，已改为仅提供文件路径。');
-    if (run.attachments && run.attachments.length) {
-      dynamicParts.push('用户附带文件：\n' + run.attachments.map((a) => '- ' + a.path + (a.isDir ? '（目录）' : a.isImage ? '（图片）' : '（已存入 VFS，可 read_file）')).join('\n'));
-    }
+    // 运行时上下文：全部放在 messages 末尾，system 保持稳定；模板与占位符可在设置里修改。
+    const runtimeVars = {
+      time: U.nowText(),
+      model: cfg.get('model') || '',
+      session: run.session && run.session.filePath || '',
+      memory: (run.memHits && run.memHits.length)
+        ? run.memHits.map((x, i) => (i + 1) + '. ' + x.m.text).join('\n')
+        : '',
+      agentMode: !!run.useTools,
+      chatMode: !run.useTools,
+      lazyTools: !!run.useTools && cfg.get('lazyTools') !== false,
+      visionDemoted: run.vision === false && !!run.visionDemoted,
+      attachments: (run.attachments && run.attachments.length)
+        ? run.attachments.map((a) => '- ' + a.path + (a.isDir ? '（目录）' : a.isImage ? '（图片）' : '（已存入 VFS，可 read_file）')).join('\n')
+        : '',
+      dropped: 0
+    };
+    const pluginParts = [];
 
     const inject = (AH.plugins && AH.plugins.collectInject)
-      ? await AH.plugins.collectInject({ run, conv, parts: dynamicParts })
+      ? await AH.plugins.collectInject({ run, conv, vars: runtimeVars, parts: pluginParts })
       : null;
-    const messages = buildMessages(conv, dynamicParts, run.tighten, inject);
+    const messages = buildMessages(conv, runtimeVars, run.tighten, inject, pluginParts);
     const payload = buildPayload(messages, tools);
 
     if (run.hooks && run.hooks.status) run.hooks.status(tools ? '正在请求模型（Agent 模式）…' : '正在请求模型…');
@@ -891,4 +926,5 @@
   AH.agent.run = runAgent;
   AH.agent.generateTitle = generateTitle;
   AH.agent.DEFAULT_SYSTEM = DEFAULT_SYSTEM;
+  AH.agent.DEFAULT_RUNTIME_TEMPLATE = DEFAULT_RUNTIME_TEMPLATE;
 })();

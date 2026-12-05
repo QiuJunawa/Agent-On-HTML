@@ -146,7 +146,7 @@ new AsyncFunction('AgentAPI', 'onUnload', code + '\n//# sourceURL=plugin://<id>.
 `registerHook(event, fn)` 按事件名注册；返回一个取消函数，建议在 `onUnload` 里调用。
 
 ```javascript
-const off = AgentAPI.registerHook('afterUserMessage', async ({ userMessage, run, conv, parts }) => {
+const off = AgentAPI.registerHook('afterUserMessage', async ({ userMessage, run, conv, vars, parts }) => {
   return { system: '插件提醒：当前对话处于演示环境。' };
 });
 onUnload(() => off());
