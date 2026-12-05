@@ -9,6 +9,8 @@
 
 ## 0. 五分钟上手
 
+> 运行环境：下面的 `AgentAPI.defineTool`、`onUnload`、`AgentAPI.toast` 都在插件主线程执行；不是 `execute_script` 的隔离 Worker。Worker 内这些插件 API 为 `undefined`。
+
 ```javascript
 // 1) 注册工具（下一轮就能被 AI 调用）
 AgentAPI.defineTool('demo_echo', {
@@ -34,7 +36,7 @@ AgentAPI.toast('插件已加载', 'ok');
 
 要我（小匣）代写时：`plugin_create` 建、`plugin_update` 改、`plugin_toggle` 启停。**改之前先 `check_code` 查语法**。
 
-完整可运行模板：`/projects/plugin-dev-v2/template.js`（带独立页面 + 2 个工具，23 条断言实测通过）。
+完整模板当前未随内置知识库发布；历史记录中的 `/projects/plugin-dev-v2/template.js` 已不在仓库和内置 VFS 中，不能作为现成模板引用。需要独立页面 + 两个工具的样板时，按第 5–7 节重建，并重新跑断言验证。
 
 ---
 
@@ -136,7 +138,7 @@ new AsyncFunction('AgentAPI', 'onUnload', code + '\n//# sourceURL=plugin://<id>.
 常用的：
 - `AH.util`：`esc / normPath / baseName / extName / joinPath / fmtSize / fmtTime / debounce / uid / sleep / estimateTokens / downloadBlob / copyText`
 - `AH.ui`：`toast / error / confirm / openModal / closeModal / contextMenu / icon / mountIcons`
-- `AH.md.toHtml(text)`：把 Markdown 转 HTML（**输出已过滤**，可直接插入）
+- `AH.md.toHtml(text)`：把 Markdown 转 HTML；输出经过现有转义与链接协议过滤，但未做 XSS 对抗测试，插入不可信内容前仍需谨慎。
 - `AH.app.setPage(name)`、`AH.app.page`
 
 ---
@@ -440,7 +442,7 @@ style.textContent = '#' + ID + 'Page .my-row { ... }';
    if (!ok) return '用户取消了操作';
    ```
    非破坏性操作记得显式 `danger: false`，否则也是红按钮。
-3. **外部数据一律转义**：`AH.util.esc()` 或 `AH.md.toHtml()`（已过滤）。别把接口返回的 HTML 直接 `innerHTML`。
+3. **外部数据一律转义**：优先用 `AH.util.esc()`；`AH.md.toHtml()` 只做现有 Markdown/链接协议过滤，未做 XSS 对抗测试。别把接口返回的 HTML 直接 `innerHTML`。
 4. **第三方代码**：从插件库安装的东西，描述和标签不等于安全证明。装之前看代码摘录。
 5. 别在插件里 `eval` 用户输入，也别把 `innerHTML` 拼进未转义的字符串。
 
@@ -456,12 +458,12 @@ style.textContent = '#' + ID + 'Page .my-row { ... }';
 
 `check_code(language='html')` 会在沙箱 iframe 里**真实执行内联脚本**，能把「造一个假宿主 + 引入插件代码 + 跑断言」这一套跑完。这是验证插件页面逻辑最有效的办法。
 
-套路（见 `/tmp/tpl-test.html`）：
+套路（历史临时 `/tmp/tpl-test.html` 未随知识库发布；按下面步骤重建 mock）：
 
 1. 照 `index-v2` 的真实结构写 mock：`nav.rail` + `.app`（grid）+ `section.page`
 2. 照 `app.js` 原样实现一个 `setPage`（只认 4 个内置页）
 3. 实现 `AsyncFunction` 的等价环境：给出 `AgentAPI`（`defineTool` 存表、`executeTool` 调表、`VFS` 用内存 object）
-4. `（引用失败：文件不存在：/plugins/xxx.js）` 把插件代码整段引进来
+4. 把插件代码整段引进 mock 环境
 5. 断言：结构挂载位置、切页显隐、离开时收拾、工具返回、确认拒绝分支、卸载还原
 6. 最后 `throw new Error('RESULT-PASS')` 或 `RESULT-FAIL | 原因`，从运行时错误里读结果
 
@@ -552,12 +554,12 @@ style.textContent = '#' + ID + 'Page .my-row { ... }';
 - `AgentAPI` 实际成员：`VFS / cfg / toast / getConversation / executeTool / defineTool / registerTool / registerInjector / registerHook / on / pluginId` —— 确认**无 `version`**
 - `AH.tools.GROUPS` 实际键：`fs net task compute media system git plugin` —— 确认**无 `plug:*`**
 - `AH.util` / `AH.ui` / `AH.md` / `AH.chat` 成员表
-- `/plugins/horizon-mods.js` 真机挂载：`#horizonmodsPage` 的 `parent=body`、`inApp=false`、点击后 `.app` 隐藏 / 本页 `display:flex` 全屏
+- 历史真机诊断插件 `/plugins/horizon-mods.js`：`#horizonmodsPage` 的 `parent=body`、`inApp=false`、点击后 `.app` 隐藏 / 本页 `display:flex` 全屏；该临时插件未随内置知识库发布。
 
 **C. 沙箱行为测试**
 
-- 模板 `/projects/plugin-dev-v2/template.js`：仿 v2 宿主跑 23 条断言全过（结构 / 切页 / 离开收拾 / 工具返回 / 确认拒绝 / 卸载还原）
-- 对照实验：同一份 UI 代码配「旧文档结构」的 mock 也全绿 —— 证伪了「mock 过了就是对的」
+- 历史临时模板 `/projects/plugin-dev-v2/template.js`：旧测试副本已不在当前仓库/内置知识库中；「23 条断言全过」属于历史记录，当前无法复现，不再列为现存证据。
+- 历史对照实验：同一份 UI 代码配「旧文档结构」的 mock 也曾全绿；对应临时 mock 已丢失，结论只作为「mock 过了不等于宿主结构正确」的方法论提示，不作为可复现证据。
 
 **未验证**：多插件同时开页时的按钮 active 竞争（理论上各插件只认自己的 `data-page`，互不干扰，但没做双插件实测）；`AH.md.toHtml` 的过滤强度（只看了它是个现成入口，没做 XSS 对抗测试）。
 
