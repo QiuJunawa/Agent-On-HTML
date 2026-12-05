@@ -347,9 +347,33 @@
             <div class="row-end">
               <button class="chip-btn" id="btnResetRuntime" type="button">恢复默认模板</button>
             </div>
-            <div class="hint" style="margin-top:6px">
-              注入到本轮消息末尾，支持 <code>{{time}}</code> <code>{{model}}</code> <code>{{session}}</code> <code>{{memory}}</code> <code>{{agentMode}}</code> <code>{{chatMode}}</code> <code>{{lazyTools}}</code> <code>{{visionDemoted}}</code> <code>{{attachments}}</code> <code>{{dropped}}</code>；<code>{{#var}}…{{/var}}</code> 为条件块，变量为空时整段隐藏。
-            </div>
+            <details class="help-block" open>
+              <summary>模板用法教程</summary>
+              <div class="help-body">
+                <p>这段模板只控制拼到本轮最后一条 user 末尾的 <code>&lt;runtime_context&gt;</code>；首条 <code>system</code> 仍由上方「系统提示词」控制。</p>
+                <table class="help-table">
+                  <thead><tr><th>占位符</th><th>含义</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>{{time}}</code></td><td>当前时间</td></tr>
+                    <tr><td><code>{{model}}</code></td><td>当前模型名</td></tr>
+                    <tr><td><code>{{session}}</code></td><td>当前对话存档路径</td></tr>
+                    <tr><td><code>{{memory}}</code></td><td>命中的长期记忆条目（多行）</td></tr>
+                    <tr><td><code>{{agentMode}}</code></td><td>本轮允许调用工具</td></tr>
+                    <tr><td><code>{{chatMode}}</code></td><td>本轮纯聊天，不带工具</td></tr>
+                    <tr><td><code>{{lazyTools}}</code></td><td>工具懒加载已开启</td></tr>
+                    <tr><td><code>{{visionDemoted}}</code></td><td>图片被服务端拒绝后已降级为路径</td></tr>
+                    <tr><td><code>{{attachments}}</code></td><td>本轮附件列表（多行）</td></tr>
+                    <tr><td><code>{{dropped}}</code></td><td>因上下文预算省略的更早消息数</td></tr>
+                  </tbody>
+                </table>
+                <p>条件块 <code>{{#var}}…{{/var}}</code> 在变量为空、<code>0</code> 或 <code>false</code> 时整段隐藏；条件块不支持嵌套。未识别的占位符会原样保留，空行会自动过滤。</p>
+                <pre class="help-pre">当前：{{time}} · {{model}}
+{{#memory}}相关记忆：
+{{memory}}{{/memory}}
+{{#attachments}}附件：
+{{attachments}}{{/attachments}}</pre>
+              </div>
+            </details>
           </div>
           <div class="field">
             <label>工具懒加载</label>
