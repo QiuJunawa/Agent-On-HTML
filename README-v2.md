@@ -26,7 +26,7 @@ js/store.js       IndexedDB 封装 + VFS（元数据常驻内存、正文 LRU、
 js/markdown.js    安全 Markdown 渲染（先转义、标签白名单、链接协议限制、KaTeX 公式）
 js/zip.js         无依赖 ZIP 打包与解压（右键文件夹下载 / 上传 .zip 自动解压进 VFS）
 js/ui.js          SVG 图标、Toast、确认框、右键菜单、弹窗
-js/knowledge.js   内置知识库（11 篇，首次启动写入 /knowledge）
+js/knowledge.js   内置知识库（12 篇，首次启动写入 /knowledge）
 js/git.js         GitHub / Gitee / GitLab 读写与批量提交
 js/plugins.js     本地插件管理器 + 插件页 + 官方插件库（AOH_Plugins）
 js/tools.js       工具定义 / 分组懒加载 / 执行器 / 撤销 / 待办 / 记忆 / Git / 插件管理
@@ -151,7 +151,7 @@ vendor/katex/     自托管 KaTeX（js + css + 20 个 woff2 字体）
 
 - 多轮工具链：`read_file` → 最终正文；每轮独立 assistant 气泡（本次实测 2 轮 = 2 个气泡、1 张工具卡），第一轮无正文时状态占位会被清除；
 - KaTeX：行内 `$x^2$` 与块级 `$$...$$` 均渲染出 `.katex`（2 个节点）；
-- 知识库：首次启动 `/knowledge` 有 11 个文件，`/README.md` 种子文件在首屏即可读；设置 → 数据可「恢复默认知识库」；
+- 知识库：首次启动 `/knowledge` 有 12 个文件，`/README.md` 种子文件在首屏即可读；设置 → 数据可「恢复默认知识库」；
 - 插件：创建 → 启用 → 注册工具进入 `buildSpecs` → 禁用后注销，插件页正常渲染/返回对话；
 - 官方插件库：拉取 `AOH_Plugins/index.json` 4 个条目，安装 `hello` 并启用，`hello_greet` 成功返回问候；页面显示「共 4 个 · 已安装 1」；
 - 交付标记：最终正文 `[deliver:测试交付 | 一个文件 | /README.md]` 渲染成 1 张交付卡，正文不显示标记；

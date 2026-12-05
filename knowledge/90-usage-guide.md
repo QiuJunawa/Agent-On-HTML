@@ -28,7 +28,7 @@
 
 ## 运行时上下文模板
 
-设置 → Agent →「运行时上下文模板」只控制拼到本轮最后一条 user 末尾的 `<runtime_context>`；首条 `system` 仍由「系统提示词」控制。模板默认留空；留空时不追加任何运行时上下文，外层标签也一并省略。
+设置 → Agent →「运行时上下文模板」只控制拼到本轮最后一条 user 末尾的 `<runtime_context>`；首条 `system` 仍由「系统提示词」控制。默认留空，行为口径见 `/knowledge/10-environment.md`。
 
 ### 占位符
 

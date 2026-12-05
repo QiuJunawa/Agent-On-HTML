@@ -402,7 +402,7 @@ style.textContent = '#' + ID + 'Page .my-row { ... }';
 
 ## 8. VFS 用法
 
-`AgentAPI.VFS` 就是 `AH.vfs`。
+`AgentAPI.VFS` 就是插件主线程里的 `AH.vfs`；这与 `execute_script` 隔离 Worker 内的异步只读代理不是同一个接口。
 
 | 方法 | 说明 |
 | --- | --- |

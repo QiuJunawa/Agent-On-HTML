@@ -1,6 +1,6 @@
 # 20 · 工具速查
 
-懒加载开启（默认）：常驻 `tools_expand` + 5 个核心工具（`list_files` / `read_file` / `write_file` / `edit_file` / `execute_script`）；其余分组先调用 `tools_expand` 展开。懒加载关闭时，全量工具都会下发。
+懒加载开启（默认）：首轮常驻 `tools_expand` + 5 个核心工具（`list_files` / `read_file` / `write_file` / `edit_file` / `execute_script`）；其他分组先调用 `tools_expand` 展开，已展开分组在当前会话保持可见。懒加载关闭时，全量工具都会下发。
 
 ## 文件系统 fs
 `list_files` / `read_file` / `write_file` / `append_file` / `edit_file` / `delete_path` / `move_path` / `create_dir` / `search_files`
@@ -39,7 +39,7 @@
 ## 插件与官方插件库 plugin
 `plugin_list` / `plugin_create` / `plugin_update` / `plugin_delete` / `plugin_toggle` / `plugin_lib_list` / `plugin_lib_install`。
 - 插件代码写 `/plugins/<id>.js` + `.json`，默认禁用；启用需用户确认。
-- 插件用 `AgentAPI.defineTool(name, spec, handler)` 注册，下一轮可调用；也可用 `AgentAPI.registerHook(event, fn)` 注册生命周期钩子（`beforeRequest / afterUserMessage / afterToolResult / afterAssistantMessage`），详见 `plugin-dev-v2.md` 第 4.5 节。
+- 插件用 `AgentAPI.defineTool(name, spec, handler)` 注册，下一轮可调用；也可用 `AgentAPI.registerHook(event, fn)` 注册生命周期钩子（`beforeRequest / afterUserMessage / afterToolResult / afterAssistantMessage`），详见 `/knowledge/plugin-dev-v2.md` 第 4.5 节。
 - 官方库：`https://qiujunawa.github.io/AOH_Plugins/index.json`。先 `plugin_lib_list` 看清单，再 `plugin_lib_install(id)`；安装前会展示来源/代码摘录，默认不启用。
 - 插件库是第三方代码，能力与描述不能代替安全判断。
 

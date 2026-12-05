@@ -8,7 +8,8 @@
 
 ## 能力
 - 无真实 shell、无后台进程、无定时任务；页面关掉就停。
-- run_js 无 DOM/网络/存储，8 秒超时；execute_script 同样隔离（fetch/WebSocket/存储/嵌套 Worker 均被禁用），脚本只能经 AgentAPI.call 回主线程调工具，默认 100 步、100 秒超时。
+- `run_js` 无 DOM/网络/存储，8 秒超时，只做纯计算，不能调工具。
+- `execute_script` 同样在隔离 Worker 中运行，`fetch`/WebSocket/存储/嵌套 Worker 均被禁用；脚本只能经 `AgentAPI.call` 回主线程调工具，默认 100 步、100 秒超时。超时会中止 Worker，进行中的日志和步骤可能被清空；长任务要尽早把中间结果写进 VFS，不要依赖超时前留下的 partial logs/steps。
 - fetch_url 受 CORS；部分站点只能走代理。
 - 图片理解取决于当前模型是否支持视觉；不支持时只能拿路径。
 

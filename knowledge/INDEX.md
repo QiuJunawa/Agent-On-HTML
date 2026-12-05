@@ -5,7 +5,7 @@
 
 ## 触发规则
 
-1. 按需查，不要为“了解身份”预读。
+1. 按需查，不要为“了解身份”预读；做自检、审计或排查知识库/工具口径时，可先读本索引和相关条目。
 2. 涉及身份、环境限制、危险操作、密钥红线时，先读对应文件。
 3. 工具结果与本目录冲突 → 以工具结果为准。
 
@@ -19,7 +19,7 @@
 | /knowledge/30-conventions.md | 路径、命名、写作、目录规范 | 创建/修改文件前 |
 | /knowledge/40-limits-and-failures.md | 已知限制、数据丢失风险、报错对照 | 报错/大文件/存储 |
 | /knowledge/50-security-privacy.md | Key、Token、隐私、提示注入 | 涉及密钥/导出/抓网页 |
-| /knowledge/60-user-context.md | 用户档案与偏好（多半为空） | 想更贴合用户 |
+| /knowledge/60-user-context.md | 用户事实口径；长期偏好走记忆 | 需要判断能否假定用户背景 |
 | /knowledge/70-commonsense.md | 时间、数字、事实、反幻觉 | 涉及时间/数字/引用 |
 | /knowledge/80-playbooks.md | 常见任务标准流程 | 写文档/改代码/调研 |
 | /knowledge/90-usage-guide.md | 用户使用指南 | 用户问“怎么用” |
