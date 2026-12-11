@@ -33,6 +33,7 @@
       executeTool: (name, args, ctx) => AH.tools.execute(name, args, ctx || { run: null, signal: null, confirm: AH.ui.confirm }),
       defineTool: (name, spec, handler) => P.register(id, name, spec, handler),
       registerTool: (name, spec, handler) => P.register(id, name, spec, handler),
+      reloadPlugin: () => P.reloadOne(id),
       registerInjector: (fn) => P.addInjector(id, fn),
       registerHook: (event, fn) => P.addHook(id, event, fn),
       on: (event, fn) => P.addHook(id, event, fn),
@@ -248,6 +249,13 @@
     if (m.enabled) await P.loadOne(id);
     await P.render();
     return m;
+  };
+
+  P.reloadOne = async function (id) {
+    const loaded = P.loaded.get(id);
+    if (!loaded) throw new Error('Plugin is not loaded: ' + id);
+    const meta = await readMeta(id);
+    return await P.save(id, loaded.code, meta, true);
   };
 
   P.setEnabled = async function (id, enabled, ctx) {
