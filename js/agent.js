@@ -32,6 +32,9 @@
     modVersion: runtimeParams.get('mod_version') || '',
     layout: runtimeParams.get('layout') || '',
     session: runtimeParams.get('session') || '',
+    pair: runtimeParams.get('pair') || '',
+    hint: runtimeParams.get('hint') || '',
+    bridge: runtimeParams.get('bridge') || '',
     autoPlugins
   };
 

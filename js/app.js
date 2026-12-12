@@ -51,6 +51,7 @@
     AH.plugins.init();
     await AH.plugins.autoBootstrap();
     await AH.plugins.loadAll();
+    if (location.search) history.replaceState(null, '', location.pathname);
     App.bind();
     renderTree();
     renderTodos();

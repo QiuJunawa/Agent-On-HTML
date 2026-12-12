@@ -30,6 +30,7 @@
       cfg,
       runtime: AH.runtime || {},
       toast: (m, t) => AH.ui.toast(m, t),
+      prompt: (m) => (typeof prompt === 'function' ? prompt(m) : ''),
       getConversation: () => (AH.chat && AH.chat.conv) || [],
       executeTool: (name, args, ctx) => AH.tools.execute(name, args, ctx || { run: null, signal: null, confirm: AH.ui.confirm }),
       defineTool: (name, spec, handler) => P.register(id, name, spec, handler),
