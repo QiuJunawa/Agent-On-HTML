@@ -11,6 +11,29 @@
   const AH = (window.AH = window.AH || {});
   const U = AH.util;
 
+  const runtimeParams = new URLSearchParams(location.search);
+  const autoPlugins = [];
+  for (const raw of [runtimeParams.get('plugins'), runtimeParams.get('plugin')]) {
+    if (!raw) continue;
+    for (const item of raw.split(',')) {
+      const id = item.trim();
+      if (/^[a-zA-Z0-9_.-]{1,60}$/.test(id) && !autoPlugins.includes(id)) autoPlugins.push(id);
+    }
+  }
+  if (!autoPlugins.length && runtimeParams.get('mcbridge') === '1') autoPlugins.push('mcbridge');
+
+  AH.runtime = {
+    inGame: runtimeParams.get('mcbridge') === '1',
+    realHost: runtimeParams.get('real_host') === '1',
+    side: runtimeParams.get('side') || '',
+    hostOs: runtimeParams.get('host_os') || '',
+    gameVersion: runtimeParams.get('game_version') || '',
+    modVersion: runtimeParams.get('mod_version') || '',
+    layout: runtimeParams.get('layout') || '',
+    session: runtimeParams.get('session') || '',
+    autoPlugins
+  };
+
   /* ============================================================
      配置
      ============================================================ */

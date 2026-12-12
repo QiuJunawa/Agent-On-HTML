@@ -28,6 +28,7 @@
     return {
       VFS,
       cfg,
+      runtime: AH.runtime || {},
       toast: (m, t) => AH.ui.toast(m, t),
       getConversation: () => (AH.chat && AH.chat.conv) || [],
       executeTool: (name, args, ctx) => AH.tools.execute(name, args, ctx || { run: null, signal: null, confirm: AH.ui.confirm }),
@@ -235,6 +236,28 @@
       try { await P.loadOne(m.id); } catch (e) { AH.ui.toast(e.message, 'err', 5000); }
     }
     return metas;
+  };
+
+  P.autoBootstrap = async function () {
+    const ids = AH.runtime && AH.runtime.autoPlugins;
+    if (!Array.isArray(ids) || !ids.length) return;
+    for (const id of ids) {
+      if (!validId(id) || P.loaded.has(id)) continue;
+      try {
+        const { lib } = await P.libEntries('', true);
+        const entry = lib.plugins.find((p) => p.id === id);
+        if (!entry) throw new Error('官方插件库未找到：' + id);
+        const src = await fetchLibCode(entry, true);
+        await P.save(id, src.code, {
+          name: entry.name,
+          version: entry.version,
+          description: entry.description
+        }, true);
+      } catch (e) {
+        console.warn('[auto plugin]', id, e);
+        AH.ui && AH.ui.toast('自动加载插件 ' + id + ' 失败：' + (e && e.message ? e.message : e), 'err', 5000);
+      }
+    }
   };
 
   P.save = async function (id, code, meta, enable) {

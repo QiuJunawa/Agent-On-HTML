@@ -49,6 +49,7 @@
     AH.settings.init();
     AH.settings.applyUI();
     AH.plugins.init();
+    await AH.plugins.autoBootstrap();
     await AH.plugins.loadAll();
     App.bind();
     renderTree();
