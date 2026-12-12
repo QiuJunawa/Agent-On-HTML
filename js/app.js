@@ -19,6 +19,12 @@
   /* ============================================================
      启动
      ============================================================ */
+  function applySidebarVisibility() {
+    const app = document.querySelector('.app');
+    if (!app) return;
+    app.classList.toggle('no-sidebar', !!cfg.get('hideSidebar'));
+  }
+
   async function boot() {
     AH.ui.mountIcons();
     AH.ui.initConfirm();
@@ -28,6 +34,7 @@
     document.body.classList.toggle('light', cfg.get('theme') === 'light');
     document.documentElement.style.setProperty('--fs', (Number(cfg.get('fontSize')) || 15) + 'px');
     if (cfg.get('compact')) document.body.classList.add('compact');
+    applySidebarVisibility();
 
     try {
       await AH.db.open();
@@ -718,10 +725,18 @@
       });
     }
 
-    // 移动端
+    // 侧栏收起：桌面持久化 no-sidebar；窄屏仍走 show-sidebar 浮动层
     $('btnSidebarToggle').addEventListener('click', () => {
       const app = document.querySelector('.app');
-      app.classList.toggle('show-sidebar');
+      if (!app) return;
+      const narrow = window.matchMedia('(max-width: 860px)').matches;
+      if (narrow) {
+        app.classList.toggle('show-sidebar');
+      } else {
+        const collapsed = !app.classList.contains('no-sidebar');
+        cfg.set('hideSidebar', collapsed);
+        applySidebarVisibility();
+      }
     });
 
     // 全局快捷键

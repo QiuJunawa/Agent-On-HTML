@@ -922,6 +922,7 @@ body.compact .msg { margin-bottom: 12px; }
   .two-col { grid-template-columns: 1fr; }
 }
 .only-narrow { display: none; }
+#btnSidebarToggle.only-narrow { display: inline-flex; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }

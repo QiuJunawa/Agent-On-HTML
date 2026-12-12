@@ -87,6 +87,7 @@
     fontBody: "'Inter', 'Source Han Sans SC VF', 'Source Han Sans SC', 'Noto Sans SC', 'Noto Sans CJK SC', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif",
     compact: false,
     sendKey: 'enter',
+    hideSidebar: false,
     disabledTools: [],
     htmlCheckMs: 5000
   };
