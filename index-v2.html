@@ -6,7 +6,6 @@
 <meta name="color-scheme" content="dark light">
 <meta name="description" content="小匣 · 浏览器内的 AI Agent，带 IndexedDB 虚拟文件系统">
 <title>小匣 · AI Agent</title>
-<link rel="preconnect" href="https://miaoda.feishu.cn">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="app.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234d9cff'/%3E%3Cpath d='M9 16h14M16 9v14' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -617,6 +616,7 @@
 <script>
 /* 字体样式在 load 之后异步注入：避免 CDN 不稳定拖慢首屏 */
 addEventListener('load', function () {
+  if (window.AH && AH.runtime && AH.runtime.inGame) return;
   [
     'https://miaoda.feishu.cn/fonts/css2?family=Comic+Neue:wght@400;700&family=Inter:wght@400;500;600&display=swap',
     'https://cdn.jsdelivr.net/npm/@callmebill/lxgw-wenkai-web@latest/style.css',

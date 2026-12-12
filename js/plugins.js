@@ -379,8 +379,14 @@
      官方插件库（GitHub Pages）
      清单：https://qiujunawa.github.io/AOH_Plugins/index.json
      ============================================================ */
+  function defaultLibBase() {
+    return window.AH && AH.runtime && AH.runtime.inGame
+      ? '/plugin-lib/'
+      : 'https://qiujunawa.github.io/AOH_Plugins/';
+  }
+
   const LIB = (P.lib = {
-    base: 'https://qiujunawa.github.io/AOH_Plugins/',
+    base: defaultLibBase(),
     manifest: 'index.json',
     ttl: 5 * 60 * 1000,
     maxBytes: 1024 * 1024,
