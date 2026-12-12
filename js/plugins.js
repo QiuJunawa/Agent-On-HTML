@@ -238,24 +238,91 @@
     return metas;
   };
 
+  function pluginIdFromUrl(rawUrl) {
+    const clean = String(rawUrl || '').split('?')[0].split('/').pop() || '';
+    return clean.replace(/\.js$/i, '');
+  }
+
+  async function resolveInstallSpec(spec, opts) {
+    const s = String(spec || '').trim();
+    if (!s) throw new Error('插件标识不能为空');
+
+    if (/^https?:\/\//i.test(s)) {
+      const guessed = pluginIdFromUrl(s);
+      if (!validId(guessed)) throw new Error('无法从 URL 推断插件 id：' + s);
+      const src = await fetchLibCode({ file: s }, true);
+      return {
+        id: guessed,
+        name: String((opts && opts.name) || guessed).trim() || guessed,
+        version: '0.0.0',
+        description: '从第三方 URL 安装',
+        sourceUrl: s,
+        code: src.code,
+        trusted: false
+      };
+    }
+
+    if (!validId(s)) throw new Error('插件 id 非法：' + s);
+    const { lib } = await P.libEntries('', true);
+    const entry = lib.plugins.find((p) => p.id === s);
+    if (!entry) throw new Error('官方插件库未找到：' + s);
+    const src = await fetchLibCode(entry, true);
+    return {
+      id: entry.id,
+      name: entry.name,
+      version: entry.version,
+      description: entry.description,
+      sourceUrl: src.url,
+      code: src.code,
+      trusted: true
+    };
+  }
+
+  async function confirmUnsafePlugin(resolved, enable) {
+    const ok = await AH.ui.confirm({
+      title: '⚠️ 警告：从未信任 URL 安装插件',
+      text: '该插件不是来自官方插件库。插件代码可读写 VFS、读取当前配置与 API Key、发送网络请求、修改页面和对话。\n\n' +
+        '来源：' + resolved.sourceUrl + '\n' +
+        '插件：' + resolved.name + '（' + resolved.id + ' v' + resolved.version + '）\n' +
+        (enable ? '安装后将立即启用。' : '安装后默认未启用。') + '\n\n' +
+        '代码摘录：\n' + U.cut(resolved.code, 900) + '\n\n' +
+        '只有在你完全信任该 URL 时才继续。',
+      danger: true
+    });
+    return ok;
+  }
+
   P.autoBootstrap = async function () {
-    const ids = AH.runtime && AH.runtime.autoPlugins;
-    if (!Array.isArray(ids) || !ids.length) return;
-    for (const id of ids) {
-      if (!validId(id) || P.loaded.has(id)) continue;
+    const specs = AH.runtime && AH.runtime.autoPlugins;
+    if (!Array.isArray(specs) || !specs.length) return;
+    for (const spec of specs) {
+      let resolved;
       try {
-        const { lib } = await P.libEntries('', true);
-        const entry = lib.plugins.find((p) => p.id === id);
-        if (!entry) throw new Error('官方插件库未找到：' + id);
-        const src = await fetchLibCode(entry, true);
-        await P.save(id, src.code, {
-          name: entry.name,
-          version: entry.version,
-          description: entry.description
+        resolved = await resolveInstallSpec(spec, {});
+      } catch (e) {
+        console.warn('[auto plugin]', spec, e);
+        AH.ui && AH.ui.toast('自动加载插件失败：' + (e && e.message ? e.message : e), 'err', 5000);
+        continue;
+      }
+      if (P.loaded.has(resolved.id)) continue;
+
+      if (!resolved.trusted) {
+        const ok = await confirmUnsafePlugin(resolved, true);
+        if (!ok) {
+          AH.ui && AH.ui.toast('已跳过未信任 URL 插件：' + resolved.id, 'warn', 5000);
+          continue;
+        }
+      }
+
+      try {
+        await P.save(resolved.id, resolved.code, {
+          name: resolved.name,
+          version: resolved.version,
+          description: resolved.description
         }, true);
       } catch (e) {
-        console.warn('[auto plugin]', id, e);
-        AH.ui && AH.ui.toast('自动加载插件 ' + id + ' 失败：' + (e && e.message ? e.message : e), 'err', 5000);
+        console.warn('[auto plugin]', resolved.id, e);
+        AH.ui && AH.ui.toast('自动加载插件 ' + resolved.id + ' 失败：' + (e && e.message ? e.message : e), 'err', 5000);
       }
     }
   };
@@ -404,48 +471,41 @@
 
   P.libInstall = async function (opts, ctx) {
     const a = opts || {};
-    const libId = String(a.id || '').trim();
-    const rawUrl = String(a.url || '').trim();
-    if (!libId && !rawUrl) throw new Error('id 和 url 至少给一个');
+    const rawSpec = String(a.id || a.url || '').trim();
+    if (!rawSpec) throw new Error('插件 id 或 url 至少给一个');
     const ask = ctx && ctx.confirm ? ctx.confirm : (o) => AH.ui.confirm(o);
-    let id, name, version, description = '', sourceUrl, code;
 
-    if (libId) {
-      if (!validId(libId)) throw new Error('插件 id 只能用字母、数字、下划线、横线、点');
-      const { lib } = await P.libEntries('', true);
-      const entry = lib.plugins.find((p) => p.id === libId);
-      if (!entry) throw new Error('插件库里没有 ' + libId + '，请先刷新插件库');
-      const src = await fetchLibCode(entry, true);
-      id = entry.id; name = entry.name; version = entry.version; description = entry.description;
-      sourceUrl = src.url; code = src.code;
-    } else {
-      if (!/^https?:\/\//i.test(rawUrl)) throw new Error('url 必须是 http(s) 直链');
-      const guessed = (rawUrl.split('?')[0].split('/').pop() || '').replace(/\.js$/i, '');
-      if (!validId(guessed)) throw new Error('无法从 URL 推断插件 id，请改用插件库 id');
-      id = guessed;
-      name = String(a.name || id).trim() || id;
-      version = '0.0.0';
-      const src = await fetchLibCode({ file: rawUrl }, true);
-      sourceUrl = rawUrl; code = src.code;
+    let resolved;
+    try {
+      resolved = await resolveInstallSpec(rawSpec, a);
+    } catch (e) {
+      throw e;
     }
 
-    const exists = !!(await readMeta(id));
-    if (exists && !a.overwrite) throw new Error('插件 ' + id + ' 已存在。要覆盖请传 overwrite=true');
+    const exists = !!(await readMeta(resolved.id));
+    if (exists && !a.overwrite) throw new Error('插件 ' + resolved.id + ' 已存在。要覆盖请传 overwrite=true');
     const enable = !!a.enable;
-    const ok = await ask({
-      title: '从官方插件库安装',
-      text: '插件：' + name + '（' + id + ' v' + version + '）' + (enable ? '\n安装后立即启用' : '\n安装后默认未启用') +
-        (exists ? '\n将覆盖已有的同名插件' : '') +
-        '\n\n来源：' + sourceUrl +
-        (description ? '\n说明：' + description : '') +
-        '\n\n插件拥有页面全部权限（读写 VFS、读取配置、发网络请求）。\n\n代码摘录：\n' + U.cut(code, 900),
-      rememberKey: 'plugin-lib-install'
-    });
-    if (!ok) return '用户取消了插件安装';
 
-    await P.save(id, code, { name, version, description, enabled: enable }, enable);
-    const tools = P.toolNames(id);
-    return '已' + (exists ? '覆盖安装' : '安装') + '插件 ' + id + '（' + (enable ? '已启用' : '未启用') + '）' +
+    const confirmed = resolved.trusted
+      ? await ask({
+          title: '从官方插件库安装',
+          text: '插件：' + resolved.name + '（' + resolved.id + ' v' + resolved.version + '）' + (enable ? '\n安装后立即启用' : '\n安装后默认未启用') +
+            (exists ? '\n将覆盖已有的同名插件' : '') +
+            '\n\n来源：' + resolved.sourceUrl +
+            (resolved.description ? '\n说明：' + resolved.description : '') +
+            '\n\n插件拥有页面全部权限（读写 VFS、读取配置、发网络请求）。\n\n代码摘录：\n' + U.cut(resolved.code, 900),
+          rememberKey: 'plugin-lib-install'
+        })
+      : await confirmUnsafePlugin(resolved, enable);
+    if (!confirmed) return '用户取消了插件安装';
+
+    await P.save(resolved.id, resolved.code, {
+      name: resolved.name,
+      version: resolved.version,
+      description: resolved.description
+    }, enable);
+    const tools = P.toolNames(resolved.id);
+    return '已' + (exists ? '覆盖安装' : '安装') + '插件 ' + resolved.id + '（' + (enable ? '已启用' : '未启用') + '）' +
       (tools.length ? '，注册工具：' + tools.join(', ') : '') +
       (enable ? '' : '。要用它的工具请先启用');
   };

@@ -13,11 +13,12 @@
 
   const runtimeParams = new URLSearchParams(location.search);
   const autoPlugins = [];
-  for (const raw of [runtimeParams.get('plugins'), runtimeParams.get('plugin')]) {
+  for (const raw of [...runtimeParams.getAll('plugins'), ...runtimeParams.getAll('plugin')]) {
     if (!raw) continue;
     for (const item of raw.split(',')) {
-      const id = item.trim();
-      if (/^[a-zA-Z0-9_.-]{1,60}$/.test(id) && !autoPlugins.includes(id)) autoPlugins.push(id);
+      const spec = item.trim();
+      const valid = /^https?:\/\//i.test(spec) || /^[a-zA-Z0-9_.-]{1,60}$/.test(spec);
+      if (valid && !autoPlugins.includes(spec)) autoPlugins.push(spec);
     }
   }
   if (!autoPlugins.length && runtimeParams.get('mcbridge') === '1') autoPlugins.push('mcbridge');

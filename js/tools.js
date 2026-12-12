@@ -180,7 +180,7 @@
     plugin_lib_list: S('plugin_lib_list', '列出官方插件库（qiujunawa.github.io/AOH_Plugins）里的插件、版本、注册工具与是否已安装。', {
       query: { type: 'string', description: '可选：按名称/描述/标签/工具过滤' }
     }),
-    plugin_lib_install: S('plugin_lib_install', '从官方插件库或 .js 直链安装插件到 /plugins。执行前展示来源与代码摘录，默认不启用。', {
+    plugin_lib_install: S('plugin_lib_install', '从官方插件库或第三方 .js 直链安装插件到 /plugins。直链属于未信任来源，必须弹出强警告并展示来源与代码摘录，经确认后才可安装；默认不启用。', {
       id: { type: 'string', description: '插件库里的 id（与 url 二选一）' },
       url: { type: 'string', description: '可选：.js 直链（与 id 二选一）' },
       name: { type: 'string', description: '可选：直链安装时的显示名' },
