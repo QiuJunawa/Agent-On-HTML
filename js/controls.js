@@ -46,13 +46,16 @@
 
   function positionMenu(s) {
     const r = s.trigger.getBoundingClientRect();
+    const wr = s.wrapper.getBoundingClientRect();
     const menuH = s.menu.scrollHeight || 220;
     const width = Math.min(Math.max(r.width, 150), 320, window.innerWidth - 16);
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    let left = r.left;
+    if (left + width > window.innerWidth - 8) left = Math.max(8, r.right - width);
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
     const below = window.innerHeight - r.bottom;
     const top = below < menuH + 8 && r.top > menuH + 8 ? r.top - menuH - 6 : r.bottom + 6;
-    s.menu.style.left = left + 'px';
-    s.menu.style.top = Math.max(8, top) + 'px';
+    s.menu.style.left = (left - wr.left) + 'px';
+    s.menu.style.top = (Math.max(8, top) - wr.top) + 'px';
     s.menu.style.width = width + 'px';
   }
 
