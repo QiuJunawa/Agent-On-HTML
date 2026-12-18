@@ -395,6 +395,7 @@
     const meta = Chat.sessions.find((s) => s.id === Chat.currentId);
     if (!meta) return;
     meta.title = U.clip(String(title || '').trim() || '新对话', 40);
+    meta._autoTitle = false;
     await Chat._saveIndex();
     renderHistory();
   };
@@ -1537,6 +1538,7 @@
           const t = prompt('对话标题', s.title || '');
           if (t) {
             s.title = U.clip(t, 40);
+            s._autoTitle = false;
             await Chat._saveIndex();
             if (s.id === Chat.currentId) renderHeader();
             renderHistory();
@@ -1808,6 +1810,7 @@
     Chat.saveSoon(sid, { bump: true });
 
     if (meta.title === '新对话' && conv.filter((m) => m.role === 'user').length === 1) {
+      meta._autoTitle = true;
       const t = U.clip(text || '图片对话', 26);
       meta.title = t || '新对话';
       if (sid === Chat.currentId) renderHeader();
@@ -1992,9 +1995,10 @@
 
   async function maybeTitleGen(meta, conv) {
     if (!meta || !cfg.get('titleGen')) return;
-    if (meta.title && meta.title !== '新对话') return;
+    if (meta.title && meta.title !== '新对话' && !meta._autoTitle) return;
     const title = await AH.agent.generateTitle({ conv: conv || convOf(meta.id) });
     if (!title) return;
+    meta._autoTitle = false;
     meta.title = title;
     await Chat._saveIndex();
     if (Chat.currentId === meta.id) renderHeader();

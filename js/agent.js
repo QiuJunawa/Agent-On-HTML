@@ -926,23 +926,27 @@
       const payload = {
         model: cfg.get('model'),
         messages: [
-          { role: 'system', content: '你是标题生成器。只输出一个不超过 14 个汉字的中文标题，不要引号、句号或解释。' },
+          { role: 'system', content: '你是对话标题生成器。根据用户这句话提炼一个简洁中文标题：概括主题，不要复述整句问题，不要解释、前后缀、引号或序号；标题控制在 6–14 个汉字，最长不超过 20 个。只输出标题本身。' },
           { role: 'user', content: U.cut(text, 600) }
         ],
-        max_tokens: 40,
-        temperature: 0.2,
+        max_tokens: 64,
+        temperature: 0.35,
         stream: false
       };
+      if (isThinkingProvider()) payload.thinking = { type: 'disabled' };
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 20000);
       const resp = await fetch(endpoint(), { method: 'POST', headers: headers(), body: JSON.stringify(payload), signal: ctrl.signal });
       clearTimeout(timer);
       if (!resp.ok) return null;
       const j = await resp.json();
-      let title = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '';
-      title = title.replace(/["“”'《》\n\r]/g, '').trim().replace(/[。.!！?？:：]$/, '');
+      const raw = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || '';
+      let title = String(raw || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)[0] || '';
+      title = title.replace(/^[#>\-\*•·\d.、\s]+/, '').replace(/["“”'《》【】\s]+/g, ' ').trim();
+      title = title.replace(/[。.!！?？:：,，、；;]+$/, '');
+      title = title.replace(/[*#`•·_\-]+$/g, '').trim();
       if (!title) return null;
-      return U.cut(title, 18);
+      return title;
     } catch (e) { return null; }
   }
 
