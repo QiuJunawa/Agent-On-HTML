@@ -1835,11 +1835,17 @@
     Chat.saveSoon(sid, { bump: true });
 
     if (meta.title === '新对话' && conv.filter((m) => m.role === 'user').length === 1) {
-      meta._autoTitle = true;
-      const t = U.clip(text || '图片对话', 26);
-      meta.title = t || '新对话';
-      if (sid === Chat.currentId) renderHeader();
-      renderHistory();
+      if (cfg.get('titleGen')) {
+        // 开启自动标题时先保持“新对话”，等标题生成器直接替换；
+        // 不再先把用户原话塞进标题栏，避免“原话先出现、AI 标题后到”的闪烁与误判。
+        meta._autoTitle = true;
+      } else {
+        const t = U.clip(text || '图片对话', 26);
+        meta.title = t || '新对话';
+        meta._autoTitle = false;
+        if (sid === Chat.currentId) renderHeader();
+        renderHistory();
+      }
     }
 
     const controller = new AbortController();
@@ -2027,6 +2033,9 @@
     if (!Chat.sessions.includes(meta)) return;
     meta._autoTitle = false;
     meta.title = title;
+    // 先立即刷新界面（标题栏 + 历史列表），再做持久化，避免等待写库期间界面仍显示旧标题。
+    if (Chat.currentId === meta.id) renderHeader();
+    renderHistory();
     // 标题既写会话索引，也立即回写 Markdown 存档的 H1；
     // 否则慢标题请求会留下 # 第一问原话 的旧存档。
     await Chat._saveIndex();
@@ -2035,8 +2044,6 @@
       if (Chat._mdPending && Chat._mdPending.has(meta.id)) Chat._mdPending.delete(meta.id);
       try { await flushMarkdown(meta.id, targetConv); } catch (e) { console.warn('[chat] 标题回写存档失败', e); }
     }
-    if (Chat.currentId === meta.id) renderHeader();
-    renderHistory();
   }
 
   /* ============================================================
