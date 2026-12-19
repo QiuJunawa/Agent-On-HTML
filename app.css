@@ -310,7 +310,8 @@ textarea { resize: vertical; }
   transform: rotate(45deg) translateY(-2px);
 }
 .cs-menu {
-  position: absolute; z-index: 100; max-width: min(320px, calc(100vw - 16px)); max-height: 260px; overflow: auto;
+  position: fixed; z-index: 200; max-width: min(320px, calc(100vw - 16px)); max-height: min(260px, calc(100vh - 16px)); overflow: auto;
+  overscroll-behavior: contain;
   padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow);
 }
 .cs-menu[hidden] { display: none; }

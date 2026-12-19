@@ -2024,9 +2024,17 @@
     if (meta.title && meta.title !== '新对话' && !meta._autoTitle) return;
     const title = await AH.agent.generateTitle({ conv: conv || convOf(meta.id) });
     if (!title) return;
+    if (!Chat.sessions.includes(meta)) return;
     meta._autoTitle = false;
     meta.title = title;
+    // 标题既写会话索引，也立即回写 Markdown 存档的 H1；
+    // 否则慢标题请求会留下 # 第一问原话 的旧存档。
     await Chat._saveIndex();
+    const targetConv = conv || ((Chat._loaded && Chat._loaded.has(meta.id)) ? convOf(meta.id) : null);
+    if (targetConv && targetConv.length) {
+      if (Chat._mdPending && Chat._mdPending.has(meta.id)) Chat._mdPending.delete(meta.id);
+      try { await flushMarkdown(meta.id, targetConv); } catch (e) { console.warn('[chat] 标题回写存档失败', e); }
+    }
     if (Chat.currentId === meta.id) renderHeader();
     renderHistory();
   }

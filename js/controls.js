@@ -46,16 +46,18 @@
 
   function positionMenu(s) {
     const r = s.trigger.getBoundingClientRect();
-    const wr = s.wrapper.getBoundingClientRect();
-    const menuH = s.menu.scrollHeight || 220;
+    const menuH = Math.min(s.menu.scrollHeight || 220, 260);
     const width = Math.min(Math.max(r.width, 150), 320, window.innerWidth - 16);
     let left = r.left;
     if (left + width > window.innerWidth - 8) left = Math.max(8, r.right - width);
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
     const below = window.innerHeight - r.bottom;
-    const top = below < menuH + 8 && r.top > menuH + 8 ? r.top - menuH - 6 : r.bottom + 6;
-    s.menu.style.left = (left - wr.left) + 'px';
-    s.menu.style.top = (Math.max(8, top) - wr.top) + 'px';
+    const above = r.top;
+    const openBelow = below >= menuH + 8 || below >= above;
+    let top = openBelow ? r.bottom + 6 : r.top - menuH - 6;
+    top = Math.max(8, Math.min(top, Math.max(8, window.innerHeight - menuH - 8)));
+    s.menu.style.left = left + 'px';
+    s.menu.style.top = top + 'px';
     s.menu.style.width = width + 'px';
   }
 
@@ -114,7 +116,8 @@
 
     wrapper.appendChild(trigger);
     wrapper.appendChild(sel);
-    wrapper.appendChild(menu);
+    // 菜单挂到 body，用 fixed 相对视口定位：不被设置页/聊天头的 overflow、backdrop-filter 裁剪或偏移。
+    document.body.appendChild(menu);
     sel.classList.add('cs-native');
 
     const s = { sel, wrapper, trigger, menu, label };
@@ -157,15 +160,17 @@
   }
 
   document.addEventListener('pointerdown', (e) => {
-    if (openState && !openState.wrapper.contains(e.target)) closeAll(false);
+    if (openState && !openState.wrapper.contains(e.target) && !openState.menu.contains(e.target)) closeAll(false);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeAll(false);
   });
   window.addEventListener('resize', () => closeAll(false));
   window.addEventListener('scroll', (e) => {
-    if (openState && openState.menu.contains(e.target)) return;
-    closeAll(false);
+    if (!openState) return;
+    if (openState.menu.contains(e.target)) return;
+    // 设置页等容器滚动时只跟随触发控件重新定位，不再直接关闭下拉。
+    positionMenu(openState);
   }, true);
 
   controls.init = (root) => {
