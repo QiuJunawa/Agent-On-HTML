@@ -1765,18 +1765,43 @@
     const conv = convOf(sid);
     const view = viewOf(sid);
     const fromComposer = !o.fromCard && sid === Chat.currentId;
+    // 消息发出前：插件可取消、改写本次输入，或附带只在本轮首次请求注入的事件。
+    let pre = null;
+    if (!o.reuseLastUser && AH.plugins && AH.plugins.applyBeforeSend) {
+      const pendingAtts = o.fromCard ? [] : attachments.slice();
+      const baseUseTools = typeof o.useTools === 'boolean' ? o.useTools : needsAgent(text, pendingAtts);
+      pre = await AH.plugins.applyBeforeSend({
+        sessionId: sid,
+        session: meta,
+        text,
+        attachments: pendingAtts.map((a) => Object.assign({}, a)),
+        useTools: baseUseTools,
+        fromCard: !!o.fromCard,
+        fromComposer,
+        reuseLastUser: false
+      });
+      if (pre.cancelled) {
+        if (pre.reason) AH.ui.toast(pre.reason, 'warn', 3200);
+        return;
+      }
+      if (typeof pre.text === 'string') text = pre.text;
+    }
     // 卡片触发的自动发送（提问卡等）不碰输入区里的附件，避免别的对话把它“吃掉”
     const atts = o.fromCard ? [] : attachments.splice(0, attachments.length);
     if (!o.fromCard) renderAttachments();
 
-    const useTools = typeof o.useTools === 'boolean' ? o.useTools : needsAgent(text, atts);
+    const useTools = pre && typeof pre.useTools === 'boolean'
+      ? pre.useTools
+      : (typeof o.useTools === 'boolean' ? o.useTools : needsAgent(text, atts));
     const vision = supportsVision(cfg.get('model'));
     const hasImage = atts.some((a) => a.isImage);
 
     // 组装用户消息：图片在支持视觉时走 image_url，否则只给路径
-    let content = text;
+    let content = pre && pre.content != null ? pre.content : text;
     const images = atts.filter((a) => a.isImage).map((a) => ({ path: a.path }));
-    if (hasImage && vision) {
+    if (pre && pre.content != null) {
+      // 插件接管了消息内容组装
+    } else if (hasImage && vision) {
       const parts = [{ type: 'text', text: text || '请看这张图片。' }];
       for (const a of atts.filter((x) => x.isImage)) {
         try {
@@ -1832,6 +1857,7 @@
       toolLog: [],
       usage: { inTok: 0, outTok: 0, cost: 0 },
       hooks: {},
+      pluginEvents: pre && Array.isArray(pre.events) ? pre.events : [],
       startedAt: Date.now(),
       _undo: []
     };

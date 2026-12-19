@@ -158,21 +158,45 @@ onUnload(() => off());
 
 | 事件 | 触发时机 | 返回值 |
 | --- | --- | --- |
-| `beforeRequest` | 每次模型请求前 | `{ before, after }`，沿用旧注入语义；`before` 拼在最后一条 user 正文前，`after` 拼在运行时上下文后 |
+| `beforeSend` | `Chat.send` 把用户消息写入对话 `conv` 之前 | `{ cancel, reason }` 取消发送（保留输入框）；`{ text, content, useTools }` 改写本次输入；`{ events, system, messages }` 挂到本轮首次请求的 system 消息 |
+| `beforeRequest` | 每次模型请求前 | `{ before, after, system, topSystem, profile/request }`：`before` 拼在最后一条 user 正文前，`after` 拼在运行时上下文后；`topSystem` 作为独立 system 消息紧跟在第一条主 system 提示词之后；`profile` 为本次请求覆盖 AI 预设（不改当前激活预设） |
 | `afterUserMessage` | 最后一条消息是 user，且请求即将发出 | `{ system }` / `{ messages }` / 字符串 / 数组；作为独立 `role:"system"` 消息插在该条 user 之后 |
 | `afterToolResult` | 最后一条消息是 tool，且请求即将发出 | 同上；插在工具结果之后（实际位于本次请求末尾的 synthetic user 之后） |
 | `afterAssistantMessage` | 助手完成一轮回复（含带 tool_calls 的中间轮） | 返回值忽略；用于记录、统计、准备下一轮注入 |
+
+### beforeSend：消息发出前
+
+- `ctx` 字段：`sessionId / session / text / attachments / useTools / fromCard / fromComposer`。
+- 返回 `{ cancel: true, reason: '...' }` 会中止本次发送，输入框与附件保持原样；返回 `{ text }` 改写用户消息；返回 `{ useTools }` 覆盖本轮是否带工具；返回 `{ content }` 直接接管消息内容组装。
+- 返回的 `events`（也接受 `system` / `messages`）只在本轮第一次模型请求时作为独立 system 消息注入，不写入对话存档。
+- 多个 `beforeSend` 钩子按注册顺序依次执行；取消后不再执行后续钩子。
+- `reuseLastUser` 的卡片续问不会触发 `beforeSend`。
+
+### beforeRequest：顶部 system 与单次请求模型覆盖
+
+```javascript
+AgentAPI.registerHook('beforeRequest', async ({ conv, vars, run }) => {
+  return {
+    topSystem: ['插件约定：先规划，后执行。'],
+    profile: '规划模型' // 按 AI 预设名称匹配；也可传索引或 { profile, model, baseUrl, apiKey, temperature, reasoning, maxOut }
+  };
+});
+```
+
+- `topSystem` 插在第一条主 system 提示词之后、历史消息之前；支持字符串、数组、`{ role:'system', content }`。
+- `profile` / `request` 只覆盖本次模型请求，不修改当前激活预设和设置界面；不同并发对话互不影响。找不到预设时回退当前激活预设。
+- 覆盖同时作用于请求 URL（Base URL）、请求头 API Key、模型名、温度、推理强度和输出上限；费用也按实际使用的模型估算。
 
 ### 返回与限制
 
 - 注入只接受 `role:"system"`；返回 `user` / `assistant` / `tool` 会被忽略，避免插件伪造对话角色。
 - 也支持直接返回字符串、`[{ role:'system', content:'...' }]`、`{ system:'...' }`、`{ messages:[...] }`。
-- 单次收集最多 12 条 system 消息，每条最多 16000 字符。
+- 单次收集最多 12 条 system 消息，每条最多 16000 字符（`system`、`topSystem` 分别计数；`beforeSend` 的 events 共用 `system` 预算）。
 - 某个钩子抛错只 `console.warn`，不会阻断其它钩子或本次请求。
 - `afterToolResult` 与 `afterUserMessage` 只在对应最后一条消息类型匹配时触发；同一轮里不会重复触发。
-- 旧 `registerInjector(fn)` 继续可用，并会和新 `beforeRequest` 钩子一起执行。
+- `beforeSend` 的取消与改写只影响本次发送；旧 `registerInjector(fn)` 继续可用，并会和新 `beforeRequest` 钩子一起执行。
 
-> 兼容性提示：部分 OpenAI-compatible 服务端只接受 system 位于最前。若目标服务端拒绝“user 后 system”，可改用 `beforeRequest` 返回 `{ after: ... }`，把提醒并入 user/runtime 内容。
+> 兼容性提示：部分 OpenAI-compatible 服务端只接受 system 位于最前。若目标服务端拒绝“user 后 system”，可改用 `beforeRequest` 返回 `{ after: ... }`，把提醒并入 user/runtime 内容；`topSystem` 则始终位于主 system 之后、对话历史之前。
 
 ---
 

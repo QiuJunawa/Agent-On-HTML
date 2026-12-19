@@ -177,20 +177,64 @@
   /* ============================================================
      端点与请求体
      ============================================================ */
-  function endpoint() {
-    const base = String(cfg.get('baseUrl') || '').trim().replace(/\/+$/, '');
+  function currentRequestConfig() {
+    return {
+      baseUrl: cfg.get('baseUrl'),
+      apiKey: cfg.get('apiKey'),
+      model: cfg.get('model'),
+      temperature: cfg.get('temperature'),
+      reasoning: cfg.get('reasoning'),
+      maxOut: cfg.get('maxOut')
+    };
+  }
+
+  /* 插件 beforeRequest 可通过 request/profile 为单次请求覆盖模型配置，
+     不修改当前激活预设，也不影响其它并发对话。 */
+  function resolveRequestConfig(override) {
+    const base = currentRequestConfig();
+    if (!override || typeof override !== 'object') return base;
+    const out = Object.assign({}, base);
+    if (override.profile != null && override.profile !== '') {
+      const profiles = Array.isArray(cfg.get('profiles')) ? cfg.get('profiles') : [];
+      let p = null;
+      if (typeof override.profile === 'object') p = override.profile;
+      else if (typeof override.profile === 'number' || /^\d+$/.test(String(override.profile))) p = profiles[Number(override.profile)];
+      if (!p && typeof override.profile === 'string') {
+        const name = override.profile;
+        p = profiles.find((x) => x && x.name === name) || profiles.find((x) => x && x.model === name) || null;
+      }
+      if (p) {
+        out.baseUrl = p.baseUrl || out.baseUrl;
+        out.apiKey = p.apiKey != null ? p.apiKey : out.apiKey;
+        out.model = p.model || out.model;
+        out.temperature = Number.isFinite(Number(p.temperature)) ? Number(p.temperature) : out.temperature;
+        out.reasoning = p.reasoning || '';
+        out.maxOut = Number(p.maxOut) || 0;
+      }
+    }
+    for (const k of ['baseUrl', 'apiKey', 'model', 'temperature', 'reasoning', 'maxOut']) {
+      if (override[k] !== undefined && override[k] !== null) out[k] = override[k];
+    }
+    return out;
+  }
+
+  function endpoint(reqCfg) {
+    const rc = reqCfg || currentRequestConfig();
+    const base = String(rc.baseUrl || '').trim().replace(/\/+$/, '');
     if (!base) throw new Error('尚未配置 API Base URL（设置 → 模型）');
     if (/\/chat\/completions$/.test(base)) return base;
     return base + '/chat/completions';
   }
 
-  function isThinkingProvider() {
-    const url = String(cfg.get('baseUrl') || '').toLowerCase();
+  function isThinkingProvider(reqCfg) {
+    const rc = reqCfg || currentRequestConfig();
+    const url = String(rc.baseUrl || '').toLowerCase();
     return /deepseek|bigmodel|zhipu|dashscope|aliyuncs/.test(url);
   }
 
-  function buildPayload(messages, tools, opts) {
-    const model = cfg.get('model');
+  function buildPayload(messages, tools, opts, reqCfg) {
+    const rc = reqCfg || currentRequestConfig();
+    const model = rc.model;
     if (!model) throw new Error('尚未配置模型名称');
     const payload = {
       model,
@@ -198,15 +242,15 @@
       stream: true,
       stream_options: { include_usage: true }
     };
-    const reasoning = cfg.get('reasoning');
+    const reasoning = rc.reasoning;
     if (reasoning === 'disabled') {
-      payload.temperature = Number(cfg.get('temperature')) || 0;
-      if (isThinkingProvider()) payload.thinking = { type: 'disabled' };
+      payload.temperature = Number(rc.temperature) || 0;
+      if (isThinkingProvider(rc)) payload.thinking = { type: 'disabled' };
     } else if (reasoning) {
       payload.reasoning_effort = reasoning;
-      if (isThinkingProvider()) payload.thinking = { type: 'enabled' };
+      if (isThinkingProvider(rc)) payload.thinking = { type: 'enabled' };
     }
-    const userMax = Math.max(0, parseInt(cfg.get('maxOut'), 10) || 0);
+    const userMax = Math.max(0, parseInt(rc.maxOut, 10) || 0);
     if (userMax > 0) payload.max_tokens = Math.min(userMax, 200000);
     if (tools && tools.length) {
       payload.tools = tools;
@@ -219,9 +263,10 @@
     return payload;
   }
 
-  function headers() {
+  function headers(reqCfg) {
+    const rc = reqCfg || currentRequestConfig();
     const h = { 'Content-Type': 'application/json' };
-    const key = String(cfg.get('apiKey') || '').trim();
+    const key = String(rc.apiKey || '').trim();
     if (key) h['Authorization'] = 'Bearer ' + key;
     return h;
   }
@@ -306,7 +351,10 @@
     const kept = conv.slice(cut);
     const dropped = cut;
     vars.dropped = dropped;
-    const messages = [{ role: 'system', content: cleanText(cfg.get('systemPrompt') || DEFAULT_SYSTEM) }, ...kept];
+    const topSystem = (inject && Array.isArray(inject.topSystem))
+      ? inject.topSystem.filter((m) => m && m.role === 'system' && typeof m.content === 'string' && m.content.trim())
+      : [];
+    const messages = [{ role: 'system', content: cleanText(cfg.get('systemPrompt') || DEFAULT_SYSTEM) }, ...topSystem, ...kept];
     const dynamicParts = renderRuntimeTemplate(cfg.get('runtimeTemplate') || DEFAULT_RUNTIME_TEMPLATE, vars);
     if (Array.isArray(pluginParts)) {
       for (const part of pluginParts) if (typeof part === 'string' && part.trim()) dynamicParts.push(part.trim());
@@ -377,8 +425,10 @@
     const inject = (AH.plugins && AH.plugins.collectInject)
       ? await AH.plugins.collectInject({ run, conv, vars: runtimeVars, parts: pluginParts })
       : null;
+    const reqCfg = resolveRequestConfig(inject && inject.request);
+    run._lastModel = reqCfg.model;
     const messages = buildMessages(conv, runtimeVars, run.tighten, inject, pluginParts);
-    const payload = buildPayload(messages, tools);
+    const payload = buildPayload(messages, tools, null, reqCfg);
 
     if (run.hooks && run.hooks.status) run.hooks.status(tools ? '正在请求模型（Agent 模式）…' : '正在请求模型…');
 
@@ -388,9 +438,9 @@
     if (signal) signal.addEventListener('abort', () => ctrl.abort(), { once: true });
     const t0 = Date.now();
     try {
-      resp = await fetch(endpoint(), {
+      resp = await fetch(endpoint(reqCfg), {
         method: 'POST',
-        headers: headers(),
+        headers: headers(reqCfg),
         body: JSON.stringify(payload),
         signal: ctrl.signal
       });
@@ -767,7 +817,7 @@
           if (e.message === '__STOPPED__') throw e;
           if (!visionRetried && isImageRejected(e)) {
             visionRetried = true;
-            demoteVision(run, cfg.get('model'));
+            demoteVision(run, run._lastModel || cfg.get('model'));
             run.hooks.error('⚠ 服务端拒绝了图片内容，已移除图片并以纯文本重试一次。可在设置 → 模型 → 图片输入 调整。');
             continue;
           }
@@ -787,11 +837,11 @@
         const outTok = round.usage.completion_tokens || round.usage.output_tokens || 0;
         budget.inTok += inTok;
         budget.outTok += outTok;
-        budget.cost += costOf(cfg.get('model'), inTok, outTok);
+        budget.cost += costOf(run._lastModel || cfg.get('model'), inTok, outTok);
         run.usage = run.usage || { inTok: 0, outTok: 0, cost: 0 };
         run.usage.inTok += inTok;
         run.usage.outTok += outTok;
-        run.usage.cost += costOf(cfg.get('model'), inTok, outTok);
+        run.usage.cost += costOf(run._lastModel || cfg.get('model'), inTok, outTok);
         if (run.hooks.usage) run.hooks.usage(run.usage);
       }
 

@@ -102,10 +102,10 @@
     }
   }
 
-  function mergeInjectResult(r, before, after, system) {
+  function mergeInjectResult(r, before, after, system, topSystem, request) {
     if (!r) return;
     if (typeof r === 'string') { if (r.trim()) before.push(r); return; }
-    if (Array.isArray(r)) { for (const x of r) mergeInjectResult(x, before, after, system); return; }
+    if (Array.isArray(r)) { for (const x of r) mergeInjectResult(x, before, after, system, topSystem, request); return; }
     if (typeof r !== 'object') return;
     if (typeof r.before === 'string') { if (r.before) before.push(r.before); }
     else if (Array.isArray(r.before)) before.push(...r.before.filter((x) => typeof x === 'string' && x));
@@ -113,20 +113,74 @@
     else if (Array.isArray(r.after)) after.push(...r.after.filter((x) => typeof x === 'string' && x));
     addSystemMessages(system, r.system);
     if (Array.isArray(r.messages)) addSystemMessages(system, r.messages);
+    if (topSystem) {
+      addSystemMessages(topSystem, r.topSystem);
+      addSystemMessages(topSystem, r.systemTop);
+      addSystemMessages(topSystem, r.prependSystem);
+    }
+    if (request) {
+      if (r.request != null) mergeRequest(request, r.request);
+      if (r.profile != null) mergeRequest(request, r.profile);
+    }
   }
+
+  function mergeRequest(target, value) {
+    if (value == null) return;
+    if (typeof value === 'string' || typeof value === 'number') { target.profile = value; return; }
+    if (typeof value !== 'object') return;
+    for (const k of ['profile', 'model', 'baseUrl', 'apiKey', 'temperature', 'reasoning', 'maxOut']) {
+      if (Object.prototype.hasOwnProperty.call(value, k) && value[k] !== undefined && value[k] !== null) target[k] = value[k];
+    }
+  }
+
+  /* 消息发出前：插件可取消、改写本次用户输入，或附带只在本轮首次请求注入的事件。 */
+  P.applyBeforeSend = async function (ctx) {
+    const set = P._hooks.get('beforeSend');
+    const state = { cancelled: false, reason: '', text: ctx && ctx.text != null ? String(ctx.text) : '', content: null, useTools: undefined, events: [] };
+    if (!set || !set.size) return state;
+    const cur = Object.assign({}, ctx);
+    for (const entry of [...set]) {
+      let value;
+      try { value = await entry.fn(Object.assign({}, cur, { pluginId: entry.pluginId })); }
+      catch (e) { console.warn('[hook]', 'beforeSend', entry.pluginId, e); continue; }
+      if (value == null) continue;
+      if (typeof value === 'string') { state.text = value; cur.text = value; continue; }
+      if (typeof value !== 'object') continue;
+      if (value.cancel) {
+        state.cancelled = true;
+        state.reason = String(value.reason || value.text || '');
+        break;
+      }
+      if (typeof value.text === 'string') { state.text = value.text; cur.text = value.text; }
+      if (typeof value.content === 'string' || Array.isArray(value.content)) state.content = value.content;
+      if (typeof value.useTools === 'boolean') { state.useTools = value.useTools; cur.useTools = value.useTools; }
+      if (value.events != null) addSystemMessages(state.events, value.events);
+      if (value.system != null) addSystemMessages(state.events, value.system);
+      if (value.messages != null) addSystemMessages(state.events, value.messages);
+    }
+    return state;
+  };
 
   P.collectInject = async function (ctx) {
     const before = [];
     const after = [];
     const system = [];
+    const topSystem = [];
+    const request = {};
     for (const [pid, set] of P._inject) {
       for (const fn of set) {
         let r;
         try { r = await fn(ctx); } catch (e) { console.warn('[inject]', pid, e); continue; }
-        mergeInjectResult(r, before, after, system);
+        mergeInjectResult(r, before, after, system, topSystem, request);
       }
     }
-    for (const r of await P.runHook('beforeRequest', ctx)) mergeInjectResult(r.value, before, after, system);
+    for (const r of await P.runHook('beforeRequest', ctx)) mergeInjectResult(r.value, before, after, system, topSystem, request);
+
+    // beforeSend 钩子返回的 events：只在本轮第一次请求时作为 system 消息注入一次。
+    if (ctx && ctx.run && Array.isArray(ctx.run.pluginEvents) && ctx.run.pluginEvents.length && !ctx.run._pluginEventsInjected) {
+      addSystemMessages(system, ctx.run.pluginEvents);
+      ctx.run._pluginEventsInjected = true;
+    }
 
     const last = ctx && ctx.conv && ctx.conv[ctx.conv.length - 1];
     if (last && last.role === 'user') {
@@ -134,7 +188,7 @@
     } else if (last && last.role === 'tool') {
       for (const r of await P.runHook('afterToolResult', Object.assign({}, ctx, { toolMessage: last }))) addSystemMessages(system, r.value);
     }
-    return { before, after, system };
+    return { before, after, system, topSystem, request };
   };
 
   P.register = function (pluginId, name, spec, handler) {
